@@ -1,5 +1,5 @@
 """Model database (SQLite lewat SQLModel)."""
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from sqlmodel import Field, Session, SQLModel, create_engine
@@ -36,7 +36,7 @@ class Rapat(SQLModel, table=True):
     device_stt: str = ""
     waktu_transkripsi_detik: float = 0.0
     waktu_notulen_detik: float = 0.0
-    dibuat_pada: datetime = Field(default_factory=datetime.now)
+    dibuat_pada: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class Segmen(SQLModel, table=True):

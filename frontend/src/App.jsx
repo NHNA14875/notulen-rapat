@@ -1,19 +1,28 @@
-import { useEffect, useState } from 'react'
+import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
+import DaftarRapat from './pages/DaftarRapat.jsx'
+import DetailRapat from './pages/DetailRapat.jsx'
 
 export default function App() {
-  const [health, setHealth] = useState(null)
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((r) => r.json())
-      .then(setHealth)
-      .catch(() => setHealth({ status: 'backend tidak terhubung' }))
-  }, [])
-
   return (
-    <main className="mx-auto max-w-3xl p-6">
-      <h1 className="text-2xl font-semibold">Notulen Rapat Otomatis</h1>
-      <p className="mt-2 text-slate-600">Status backend: {health ? health.status : 'memeriksa...'}</p>
-    </main>
+    <BrowserRouter>
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl items-center gap-6 px-4 py-3">
+          <Link to="/" className="font-semibold text-slate-900">
+            Notulen Rapat
+          </Link>
+          <nav className="flex gap-4 text-sm text-slate-600">
+            <Link to="/" className="hover:text-slate-900">
+              Daftar rapat
+            </Link>
+          </nav>
+        </div>
+      </header>
+      <main className="mx-auto max-w-6xl px-4 py-6">
+        <Routes>
+          <Route path="/" element={<DaftarRapat />} />
+          <Route path="/rapat/:id" element={<DetailRapat />} />
+        </Routes>
+      </main>
+    </BrowserRouter>
   )
 }

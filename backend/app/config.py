@@ -6,6 +6,8 @@ from dotenv import load_dotenv
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT_DIR / ".env")
+# Windows tanpa Developer Mode tidak mendukung symlink cache Hugging Face; peringatannya tidak berbahaya
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 DATA_DIR = Path(os.getenv("DATA_DIR", ROOT_DIR / "data"))
 AUDIO_DIR = DATA_DIR / "audio"
