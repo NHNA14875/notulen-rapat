@@ -38,6 +38,7 @@ class Rapat(SQLModel, table=True):
     waktu_transkripsi_detik: float = 0.0
     waktu_notulen_detik: float = 0.0
     dibuat_pada: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    selesai_pada: Optional[datetime] = None  # semua tahap sistem selesai
 
 
 class Segmen(SQLModel, table=True):
@@ -62,6 +63,18 @@ class Notulen(SQLModel, table=True):
     waktu_proses_detik: float = 0.0
     dibuat_pada: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     diperbarui_pada: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    # Pencatatan waktu koreksi notulis (RQ2)
+    dibuka_pertama_pada: Optional[datetime] = None  # notulis pertama kali membuka draf
+    disetujui_pada: Optional[datetime] = None  # terakhir kali menekan Setujui
+    durasi_aktif_detik: float = 0.0  # waktu halaman terbuka DAN notulis aktif (tidak diam > 2 menit)
+    durasi_total_detik: float = 0.0  # dibuka_pertama_pada → disetujui_pada (jam dinding)
+
+
+def sebagai_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    """SQLite mengembalikan datetime tanpa zona; semua waktu disimpan dalam UTC."""
+    if dt is None:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 def _tambah_kolom_baru() -> None:

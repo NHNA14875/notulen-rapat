@@ -147,7 +147,7 @@ def proses_rapat(rapat_id: int, mulai_dari: str = TAHAP_TRANSKRIPSI) -> None:
     try:
         for nama, fungsi in TAHAP[nama_tahap.index(mulai_dari):]:
             fungsi(rapat_id)
-        _perbarui(rapat_id, status=STATUS_SELESAI, progres=100.0)
+        _perbarui(rapat_id, status=STATUS_SELESAI, progres=100.0, selesai_pada=datetime.now(timezone.utc))
     except LLMError as e:
         # Transkrip tetap tersimpan; notulen bisa diulang setelah masalah LLM beres
         log.error("Rapat %s: LLM gagal: %s", rapat_id, e)

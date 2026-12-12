@@ -1,5 +1,4 @@
 """Endpoint rapat: unggah audio, status, transkrip, audio."""
-import json
 import shutil
 from datetime import date
 from pathlib import Path
@@ -96,36 +95,6 @@ def proses_ulang(rapat_id: int, session: Session = Depends(get_session)):
     session.commit()
     session.refresh(r)
     jobs.antrekan(r.id, mulai_dari)
-    return r
-
-
-@router.get("/{rapat_id}/notulen")
-def notulen(rapat_id: int, session: Session = Depends(get_session)):
-    _ambil(session, rapat_id)
-    n = session.exec(select(Notulen).where(Notulen.rapat_id == rapat_id)).first()
-    if n is None:
-        raise HTTPException(404, "Notulen belum dibuat")
-    return {"rapat_id": rapat_id, "status": n.status, "model_llm": n.model_llm,
-            "waktu_proses_detik": n.waktu_proses_detik, "dibuat_pada": n.dibuat_pada,
-            "diperbarui_pada": n.diperbarui_pada, "isi": json.loads(n.isi_json)}
-
-
-@router.post("/{rapat_id}/notulen/buat-ulang")
-def buat_ulang_notulen(rapat_id: int, session: Session = Depends(get_session)):
-    """Menyusun ulang draf notulen dari transkrip yang sudah ada (menimpa draf sebelumnya)."""
-    r = _ambil(session, rapat_id)
-    if r.status in (STATUS_MENUNGGU, STATUS_TRANSKRIPSI, STATUS_NOTULEN):
-        raise HTTPException(409, "Rapat masih diproses.")
-    if not jobs.sudah_ditranskripsi(rapat_id):
-        raise HTTPException(400, "Transkrip belum ada.")
-    n = session.exec(select(Notulen).where(Notulen.rapat_id == rapat_id)).first()
-    if n is not None and n.status == "disetujui":
-        raise HTTPException(409, "Notulen sudah disetujui; tidak bisa disusun ulang.")
-    r.status, r.progres, r.pesan = STATUS_MENUNGGU, 0.0, "Menunggu giliran menyusun ulang notulen."
-    session.add(r)
-    session.commit()
-    session.refresh(r)
-    jobs.antrekan(rapat_id, jobs.TAHAP_NOTULEN)
     return r
 
 

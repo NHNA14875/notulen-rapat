@@ -24,7 +24,44 @@ export const api = {
   ulang: (id) => req(`/rapat/${id}/ulang`, { method: 'POST' }),
   notulen: (id) => req(`/rapat/${id}/notulen`),
   susunUlangNotulen: (id) => req(`/rapat/${id}/notulen/buat-ulang`, { method: 'POST' }),
+  simpanNotulen: (id, isi) => req(`/rapat/${id}/notulen`, json('PUT', isi)),
+  bukaNotulen: (id) => req(`/rapat/${id}/notulen/buka`, { method: 'POST' }),
+  laporWaktu: (id, detik) => req(`/rapat/${id}/notulen/waktu`, json('POST', { detik })),
+  setujui: (id, detik) => req(`/rapat/${id}/notulen/setujui`, json('POST', { detik })),
+  bukaKembali: (id) => req(`/rapat/${id}/notulen/buka-kembali`, { method: 'POST' }),
+  eksporUrl: (id, format) => `/api/rapat/${id}/notulen/ekspor?format=${format}`,
+  waktuUrl: (id) => `/api/rapat/${id}/notulen/waktu`,
   audioUrl: (id) => `/api/rapat/${id}/audio`,
+}
+
+function json(method, data) {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
+}
+
+export const BAGIAN = [
+  { kunci: 'keputusan', judul: 'Keputusan', satuan: 'keputusan' },
+  { kunci: 'tugas', judul: 'Tugas', satuan: 'tugas' },
+  { kunci: 'poin_penting', judul: 'Poin penting', satuan: 'poin penting' },
+]
+
+export function formatDurasi(detik) {
+  const d = Math.round(detik || 0)
+  const m = Math.floor(d / 60)
+  const s = d % 60
+  if (m >= 60) return `${Math.floor(m / 60)} jam ${m % 60} menit`
+  return m > 0 ? `${m} menit ${s} detik` : `${s} detik`
+}
+
+export function formatWaktu(iso) {
+  if (!iso) return '-'
+  return new Date(iso).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })
+}
+
+// "1:16" → 76, "1:02:03" → 3723, "76" → 76. Nilai tidak valid → null
+export function parseMenit(teks) {
+  const t = String(teks).trim()
+  if (!/^\d+(:\d{1,2}){0,2}(\.\d+)?$/.test(t)) return null
+  return t.split(':').reduce((acc, x) => acc * 60 + parseFloat(x), 0)
 }
 
 export const LABEL_STATUS = {

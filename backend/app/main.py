@@ -6,6 +6,7 @@ from fastapi import FastAPI
 
 from . import config, jobs
 from .db import init_db
+from .routes_notulen import router as router_notulen
 from .routes_rapat import router as router_rapat
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -20,6 +21,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Notulen Rapat Otomatis", lifespan=lifespan)
 app.include_router(router_rapat)
+app.include_router(router_notulen)
 
 
 @app.get("/api/health")

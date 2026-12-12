@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api, formatMenit, LABEL_JENIS } from '../api.js'
-import NotulenView from '../components/NotulenView.jsx'
+import { api, formatDurasi, formatMenit, LABEL_JENIS } from '../api.js'
+import NotulenPanel from '../components/NotulenPanel.jsx'
 import { LencanaStatus, ProgresRapat } from '../components/StatusRapat.jsx'
 
 const kunciSegmen = (s) => s.urutan ?? s.id
@@ -117,11 +117,13 @@ export default function DetailRapat() {
 
       <div className="rounded-lg border border-slate-200 bg-white p-4">
         <ProgresRapat rapat={rapat} />
-        <p className="mt-2 text-xs text-slate-500">
-          {rapat.waktu_transkripsi_detik > 0 &&
-            `Transkripsi: ${rapat.waktu_transkripsi_detik.toFixed(1)} detik (${rapat.model_stt}, ${rapat.device_stt}). `}
-          {rapat.waktu_notulen_detik > 0 && `Notulen: ${rapat.waktu_notulen_detik.toFixed(1)} detik.`}
-        </p>
+        {rapat.waktu_transkripsi_detik > 0 && (
+          <p className="mt-2 text-xs text-slate-500">
+            Waktu proses sistem: <b>{formatDurasi(rapat.waktu_transkripsi_detik + rapat.waktu_notulen_detik)}</b>{' '}
+            (transkripsi {rapat.waktu_transkripsi_detik.toFixed(1)} detik dengan {rapat.model_stt} {rapat.device_stt}
+            {rapat.waktu_notulen_detik > 0 && `; notulen ${rapat.waktu_notulen_detik.toFixed(1)} detik`}).
+          </p>
+        )}
       </div>
 
       {segmen.length > 0 && (
@@ -131,31 +133,23 @@ export default function DetailRapat() {
       )}
 
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-        <section className="rounded-lg border border-slate-200 bg-white p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        {notulen ? (
+          <NotulenPanel
+            rapat={rapat}
+            notulen={notulen}
+            onBerubah={setNotulen}
+            onLompat={lompat}
+            audioRef={audioRef}
+            onSusunUlang={susunUlang}
+          />
+        ) : (
+          <section className="rounded-lg border border-slate-200 bg-white p-4">
             <h2 className="text-lg font-semibold">Notulen</h2>
-            {notulen && (
-              <div className="flex items-center gap-3 text-xs text-slate-500">
-                <span>
-                  {notulen.isi.meta?.jumlah_status?.terbukti ?? 0} terbukti ·{' '}
-                  {notulen.isi.meta?.jumlah_status?.perlu_diperiksa ?? 0} perlu diperiksa · {notulen.model_llm}
-                </span>
-                {notulen.status !== 'disetujui' && rapat.status !== 'gagal' && (
-                  <button onClick={susunUlang} className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50">
-                    Susun ulang
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-          {notulen ? (
-            <NotulenView isi={notulen.isi} onLompat={lompat} />
-          ) : (
-            <p className="text-sm text-slate-500">
+            <p className="mt-2 text-sm text-slate-500">
               {sedangProses ? 'Notulen sedang disiapkan...' : 'Notulen belum tersedia.'}
             </p>
-          )}
-        </section>
+          </section>
+        )}
 
         {segmen.length > 0 && (
           <section className="rounded-lg border border-slate-200 bg-white lg:sticky lg:top-20 lg:self-start">

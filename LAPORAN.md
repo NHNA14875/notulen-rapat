@@ -8,7 +8,7 @@
 | 1 | Struktur proyek | SELESAI |
 | 2 | Speech-to-text | SELESAI |
 | 3 | Notulen berbukti | SELESAI |
-| 4 | Halaman notulen dan koreksi | BELUM |
+| 4 | Halaman notulen dan koreksi | SELESAI |
 | 5 | Chatbot tanya jawab | BELUM |
 | 6 | Integrasi dan perapian | BELUM |
 | 6b | Fleksibel untuk di-deploy | PERSIAPAN (struktur disiapkan sejak Fase 4) |
@@ -196,3 +196,78 @@ Keputusan:
 - Gejala: `POST .../ulang` dan `.../notulen/buat-ulang` mengembalikan `{}`.
 - Penyebab (pasti): objek SQLModel kedaluwarsa setelah `commit()`.
 - Solusi yang dipakai: `session.refresh(r)` sebelum objek dikembalikan.
+
+## Persiapan Fase 6b (dikerjakan sebelum Fase 4)   Status: PERSIAPAN
+Permintaan baru: aplikasi harus fleksibel untuk di-deploy. Persyaratannya sudah ditulis di `CLAUDE.md` sebagai Fase 6b. Yang **sudah** disiapkan supaya kode Fase 4–5 tidak terkunci ke laptop ini:
+- `STT_PROVIDER` + interface `STTProvider` (`backend/app/stt.py`). Whisper lokal dipindah ke `backend/app/stt_local.py` (`LocalWhisperProvider`). `rapikan_segmen()` menegakkan format segmen `{id, mulai_detik, selesai_detik, teks, bahasa}` untuk semua provider. `gemini`/`groq` saat ini memberi pesan "belum tersedia (Fase 6b)". Sudah diuji ulang dengan GPU: tetap `faster-whisper/large-v3-turbo cuda/float16`, 25 segmen, bahasa per segmen benar.
+- `DATABASE_URL` dari `.env` (kosong = SQLite di `DATA_DIR`). `DATA_DIR` sudah dibaca dari `.env` sejak Fase 1.
+- `backend/app/auth.py` → dependency `wajib_login` sudah dipasang di **semua** router data dan audio (`/api/rapat/...`, `/api/rapat/{id}/notulen/...`). **Saat ini belum memeriksa apa pun.** Isinya dikerjakan di Fase 6b. **Jangan deploy ke internet sebelum Fase 6b selesai.**
+- Catatan untuk Fase 6b: sesi login akan memakai **cookie** (HttpOnly). Alasannya, elemen `<audio src>` dan `navigator.sendBeacon` (pencatatan waktu notulis) tidak bisa mengirim header Authorization.
+- Test baru: `tests/test_stt_provider.py` (kontrak format segmen, pemilihan provider).
+
+## Fase 4 — Halaman notulen dan koreksi notulis   Status: SELESAI
+Yang dibuat:
+- **Backend** `backend/app/routes_notulen.py`:
+  - `GET /notulen`: isi + status + waktu + `statistik_koreksi` (perbandingan draf asli sistem vs versi notulis: dipertahankan / diedit / dihapus / ditambah notulis / ringkasan diedit). Data ini berguna untuk pembahasan RQ1.
+  - `PUT /notulen`: simpan suntingan notulis. Poin dicocokkan lewat `id`. Poin yang kutipan/menitnya diubah **diverifikasi ulang** memakai menit baru dari notulis. Poin yang diubah ditandai `diedit`, poin baru ditandai `sumber: notulis`. Poin bisa pindah kategori. Poin dengan isi kosong dibuang.
+  - `POST /notulen/setujui`, `POST /notulen/buka-kembali` ("Edit lagi"), `GET /notulen/ekspor?format=docx|pdf` (hanya untuk notulen yang sudah disetujui).
+  - `POST /notulen/buka` dan `POST /notulen/waktu`: pencatatan waktu notulis.
+- **Ekspor** `backend/app/ekspor.py`: DOCX (python-docx) dan PDF (reportlab). Isinya judul, info rapat, ringkasan, keputusan bernomor, tabel tugas, poin penting. Setiap poin disertai baris "Bukti (menit m:ss): “kutipan”". Poin yang kutipannya tidak terverifikasi atau ditambah notulis diberi keterangan. PDF memakai font TTF Unicode (Arial di Windows, DejaVu di Linux/Docker; cadangan Helvetica) supaya kutipan non-Latin tidak hilang.
+- **Pencatatan waktu otomatis (RQ2)**:
+  - Waktu proses sistem: `rapat.waktu_transkripsi_detik` + `rapat.waktu_notulen_detik` (sudah ada sejak Fase 2–3), ditambah `rapat.selesai_pada` (jam dinding sejak unggah, termasuk antrian).
+  - Waktu notulis: `notulen.dibuka_pertama_pada` (pertama kali halaman draf dibuka), `disetujui_pada`, `durasi_total_detik` (dibuka pertama → Setujui, jam dinding), dan `durasi_aktif_detik` (detik ketika tab terlihat **dan** notulis aktif).
+  - Hook `frontend/src/hooks/useWaktuKoreksi.js` menghitung per detik, mengirim tiap 15 detik, saat tab disembunyikan/ditutup (`sendBeacon`), saat keluar halaman, dan sisanya ikut tombol Setujui.
+- **Frontend**:
+  - `NotulenPanel` (draf → editor + tombol Setujui/Susun ulang; disetujui → banner waktu + statistik + Unduh DOCX/PDF + Edit lagi).
+  - `NotulenEditor` (edit/hapus/tambah poin, edit ringkasan, pindah kategori, input menit `m:ss` + tombol "Pakai posisi audio saat ini", setiap simpan langsung ke server).
+  - `PoinUI` (label `terbukti` hijau / `perlu diperiksa` merah, chip `diedit` / `ditambah notulis`, tombol ▶ menit).
+  - Klik menit → audio lompat ke detik itu **dan** transkrip di samping menggulir + menyorot segmennya.
+- **Test**: `tests/test_koreksi.py` (5 test, termasuk alur API lengkap dan pembacaan isi DOCX/PDF) + `tests/e2e/uji_ui_notulen.py` (uji UI sungguhan dengan Playwright + Microsoft Edge).
+
+Cara mencoba:
+```powershell
+cd backend; .\.venv\Scripts\python.exe -m pytest -q
+cd ..; powershell -ExecutionPolicy Bypass -File .\run_dev.ps1
+# Buka rapat yang notulennya sudah jadi → klik ▶ menit, Edit/Hapus/+ Tambah, lalu Setujui → Unduh DOCX/PDF
+# Uji UI otomatis (butuh run_dev.ps1 berjalan dan rapat dummy dengan notulen draf):
+cd backend; .\.venv\Scripts\python.exe -m tests.e2e.uji_ui_notulen --rapat 1 --keluar ..\data\e2e
+```
+
+Hasil uji:
+- `pytest`: **45 passed**. `pyflakes` bersih, `vite build` sukses.
+- Database lama (dari Fase 2–3) otomatis mendapat kolom baru lewat migrasi saat server dinyalakan.
+- **Uji UI ujung ke ujung (Playwright + Edge headless)** pada **salinan** data rapat dummy (folder data asli tidak diubah): **12/12 pemeriksaan lulus**:
+  - halaman dibuka → `dibuka_pertama_pada` tercatat
+  - klik ▶ 1:16 → `audio.currentTime` = 77,3 detik, transkrip menyorot segmen "Kita sepakati anggaran…"
+  - edit penanggung jawab tugas → tersimpan, berlabel `diedit`, bukti tetap `terbukti`
+  - hapus poin penting "Budi…" → hilang
+  - tambah keputusan dengan kutipan asli + menit dari posisi audio → otomatis `terbukti`, chip `ditambah notulis`
+  - edit ringkasan → tersimpan
+  - ±25 detik aktivitas (gerak mouse) lalu Setujui → `durasi_aktif_detik` = 26,0 detik, `durasi_total_detik` = 38,6 detik
+  - statistik: 8 poin sistem → 6 dipertahankan, 1 diedit, 1 dihapus, 1 ditambah notulis, ringkasan diedit
+  - unduh DOCX (37.891 byte) dan PDF (103.886 byte) berhasil
+- Pemeriksaan visual: PDF dirender ke gambar (pypdfium2), DOCX dibuka dengan Microsoft Word lalu dirender. Keduanya rapi setelah perbaikan lebar kolom (lihat Masalah).
+- Tampilan lebar ponsel 390 px (Playwright, viewport 390): editor dan notulen tanpa geser horizontal (`scrollWidth` = 390).
+
+Keputusan:
+- **Waktu aktif vs total.** Keduanya dicatat. `durasi_aktif_detik` dipakai sebagai angka utama RQ2 karena paling adil dibanding stopwatch notulis manual. `durasi_total_detik` ikut dicatat karena notulis bisa membuka halaman lalu meninggalkannya berjam-jam.
+- **Definisi "aktif"**: tab terlihat **dan** (ada gerak mouse/klik/ketik/gulir/sentuh dalam 2 menit terakhir **atau** audio sedang diputar). Mendengarkan rekaman tanpa menyentuh mouse tetap terhitung. Bila komputer tidur, lompatan waktu dibatasi 5 detik per tick. Server menolak laporan > 120 detik per kiriman.
+- **Ketelitian pengukuran**: pada uji UI, sesi ±30 detik tercatat 26 detik. Selisih ±4 detik berasal dari waktu memuat halaman sebelum panel notulen muncul (belum dihitung) dan sisa detik terakhir. Untuk sesi koreksi belasan menit, selisih ini kecil (< 1%).
+- **"Edit lagi"** diperbolehkan. Waktu aktif terus bertambah dan durasi dihitung ulang saat disetujui lagi, sehingga angka akhir = total usaha sampai notulen final.
+- `draf_json` (hasil asli sistem) tidak pernah diubah, jadi evaluasi bisa memakai versi B "murni sistem" maupun "sistem + koreksi notulis".
+- Setiap aksi edit langsung disimpan ke server (tidak ada tombol "Simpan semua"), supaya pekerjaan notulis tidak hilang bila browser tertutup.
+- Notulen yang disetujui masih memuat label bukti di ekspor (keterangan "[kutipan tidak terverifikasi otomatis]" / "[ditambahkan notulis]"), supaya pembaca tahu poin mana yang tidak didukung kutipan rekaman.
+
+### Masalah
+- Gejala: di DOCX yang dibuka Microsoft Word, kolom tabel tugas terbagi rata (kolom "No" lebar, kolom "Tugas" sempit), meskipun lebar sel sudah diatur.
+- Penyebab (pasti): Word memakai lebar kolom grid tabel (`w:gridCol`), bukan lebar sel (`w:tcW`).
+- Sudah dicoba: 1) `cell.width` saja → tidak berpengaruh di Word; 2) `cell.width` + `table.columns[i].width` → berhasil.
+- Solusi yang dipakai: set keduanya (lebar sel untuk LibreOffice, lebar grid untuk Word).
+
+- Gejala: skrip uji UI berhenti dengan `UnicodeEncodeError: 'charmap' codec can't encode character '▶'`.
+- Penyebab (pasti): konsol Windows memakai cp1252 sehingga tidak bisa mencetak "▶".
+- Solusi yang dipakai: `sys.stdout.reconfigure(encoding="utf-8")` di skrip uji.
+
+- Gejala: screenshot Edge headless di lebar 390 px tampak terpotong di kanan.
+- Penyebab (pasti): Edge headless punya lebar jendela minimum 492 px, jadi ini artefak alat screenshot, bukan masalah tata letak.
+- Solusi yang dipakai: tampilan ponsel diuji dengan viewport Playwright 390 px.

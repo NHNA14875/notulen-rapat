@@ -1,2 +1,6 @@
-# Hanya untuk membuat audio uji dummy (tests/buat_audio_dummy.py)
-edge-tts
+# Alat pengembangan & uji (tidak dibutuhkan untuk menjalankan aplikasi)
+edge-tts        # membuat audio uji dummy (tests/buat_audio_dummy.py)
+pypdf==7.3.1    # membaca teks PDF hasil ekspor di unit test
+pyflakes==4.1.0 # lint
+playwright==1.66.0  # uji UI ujung ke ujung (tests/e2e), memakai Microsoft Edge yang terpasang
+pypdfium2       # render PDF ke gambar untuk pemeriksaan visual
