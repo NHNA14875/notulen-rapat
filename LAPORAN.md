@@ -23,8 +23,10 @@
    a. aktifkan billing (tier berbayar) di Google AI Studio; atau
    b. ganti `GEMINI_MODEL` ke model yang kuota gratisnya lebih besar (cek di https://ai.dev/rate-limit); atau
    c. jalankan uji akhir selama ≥ 3 hari (≤ 20 permintaan/hari); atau
-   d. pakai `LLM_PROVIDER=ollama` (lokal, butuh instalasi Ollama + model).
+   d. pakai `LLM_PROVIDER=ollama` (lokal). CLI Ollama **sudah terpasang** di laptop ini (servernya belum berjalan); masih perlu mengunduh model (beberapa GB) dan kualitasnya perlu diuji ulang.
    Bila keputusan Anda mengubah model atau provider, hasil uji harus dicatat dengan model yang benar-benar dipakai.
+4. (Untuk Fase 6b) **Docker belum terpasang.** Agar Dockerfile/docker-compose bisa diuji di laptop ini, pasang Docker Desktop (butuh hak admin + restart): `winget install -e --id Docker.DockerDesktop`. WSL2 sudah tersedia. Tanpa Docker, file Docker tetap saya buat, tetapi hanya bisa diperiksa tanpa dijalankan.
+5. (Untuk Fase 6b, opsional) Bila ingin STT cloud lewat Groq, buat API key di https://console.groq.com/keys dan isi `GROQ_API_KEY=` di `.env`. STT lewat Gemini memakai kuota Gemini yang sama (lihat no. 3).
 
 ---
 
