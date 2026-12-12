@@ -67,6 +67,7 @@ Di bagian paling atas `LAPORAN.md` selalu ada:
 | Backend | FastAPI + SQLite (SQLModel) |
 | Frontend | React + Vite + Tailwind |
 | Lapisan LLM | Buat interface `LLMProvider` supaya nanti bisa diganti ke Ollama (lokal) hanya lewat `.env` (`LLM_PROVIDER=gemini|ollama`) |
+| Lapisan STT | Interface `STTProvider`, dipilih lewat `.env` (`STT_PROVIDER=local|gemini|groq`), lihat Fase 6b |
 
 File `.env.example` (buat ini, isi `.env` asli diisi oleh saya):
 
@@ -137,6 +138,16 @@ WHISPER_DEVICE=cuda
 - **Jangan pernah memakai rekaman di `data/uji/` untuk memperbaiki prompt.** Rekaman itu khusus untuk uji akhir.
 - Tulis panduan menjalankan aplikasi di `README.md`.
 
+### Fase 6b — Fleksibel untuk di-deploy
+Dikerjakan setelah Fase 6, tetapi **strukturnya disiapkan sejak Fase 4** (jangan menulis kode yang mengunci aplikasi ke laptop ini).
+1. **Interface `STTProvider`** seperti `LLMProvider`, dipilih lewat `STT_PROVIDER=local|gemini|groq`. Semua provider wajib menghasilkan segmen dengan format yang sama: `{id, mulai_detik, selesai_detik, teks, bahasa}`. Cek dokumentasi terbaru untuk nama model dan ketersediaannya di akun gratis.
+2. **Login sederhana**: username + password yang di-hash, sesi aman. Semua endpoint data dan audio wajib login.
+3. **Dockerfile + docker-compose**: versi CPU dan versi GPU (NVIDIA).
+4. **Mode produksi**: hasil build frontend dilayani FastAPI, satu port, CORS dan secret dari `.env`.
+5. `DATA_DIR` dan `DATABASE_URL` dibaca dari `.env`.
+6. **`DEPLOY.md`**: panduan untuk (a) laptop + Cloudflare Tunnel, (b) VPS tanpa GPU dengan STT cloud, (c) server GPU.
+- Uji semua yang bisa diuji di laptop ini dan laporkan seperti biasa.
+
 ### Fase 7 — Alat pengujian (A: manual vs B: sistem)
 Bangun alatnya saja. **Data uji dan penilaian dikerjakan manusia**, jadi berhenti di akhir fase ini dan beri saya instruksi.
 
@@ -169,5 +180,6 @@ Setelah saya mengisi data uji dan menjalankan penilaian:
 - Aplikasi bisa dijalankan dengan satu perintah dan alurnya jalan: unggah → transkrip → notulen berbukti → koreksi → ekspor → chatbot bersumber
 - Semua unit test lulus
 - Alat uji dan panduan uji siap dipakai tim
+- Aplikasi bisa di-deploy (Docker CPU/GPU, mode produksi satu port, login wajib) sesuai `DEPLOY.md`
 - `LAPORAN.md` lengkap dan jujur, termasuk semua masalah yang terjadi
 - Semua fase sudah di-commit

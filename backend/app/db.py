@@ -4,10 +4,11 @@ from typing import Optional
 
 from sqlmodel import Field, Session, SQLModel, create_engine
 
-from .config import DB_PATH
+from .config import DATABASE_URL
 
 engine = create_engine(
-    f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False}
+    DATABASE_URL,
+    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
 )
 
 STATUS_MENUNGGU = "menunggu"

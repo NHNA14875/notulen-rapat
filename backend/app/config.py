@@ -18,6 +18,9 @@ DB_PATH = DATA_DIR / "notulen.db"
 for _d in (DATA_DIR, AUDIO_DIR, TRANSKRIP_DIR, CHROMA_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
+# Kosong = SQLite di DATA_DIR. Bisa diganti mis. postgresql+psycopg://user:pass@host/db
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip() or f"sqlite:///{DB_PATH.as_posix()}"
+
 
 def _bool(nama: str, bawaan: bool) -> bool:
     nilai = os.getenv(nama)
@@ -39,6 +42,8 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "").strip()
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").strip()
 
 # --- Speech-to-text ---
+# local = Whisper di mesin ini; gemini/groq = STT cloud (Fase 6b)
+STT_PROVIDER = os.getenv("STT_PROVIDER", "local").strip().lower()
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "large-v3-turbo").strip()
 WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cuda").strip()
 # Model cadangan bila GPU tidak bisa dipakai sama sekali

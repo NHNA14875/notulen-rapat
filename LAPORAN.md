@@ -11,6 +11,7 @@
 | 4 | Halaman notulen dan koreksi | BELUM |
 | 5 | Chatbot tanya jawab | BELUM |
 | 6 | Integrasi dan perapian | BELUM |
+| 6b | Fleksibel untuk di-deploy | PERSIAPAN (struktur disiapkan sejak Fase 4) |
 | 7 | Alat pengujian | BELUM |
 | 8 | Laporan akhir teknis | BELUM |
 

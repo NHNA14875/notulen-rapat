@@ -9,10 +9,11 @@ from fastapi.responses import FileResponse
 from sqlmodel import Session, delete, select
 
 from . import config, jobs
+from .auth import wajib_login
 from .db import (JENIS_RAPAT, STATUS_GAGAL, STATUS_MENUNGGU, STATUS_NOTULEN,
                  STATUS_TRANSKRIPSI, Notulen, Rapat, Segmen, get_session)
 
-router = APIRouter(prefix="/api/rapat", tags=["rapat"])
+router = APIRouter(prefix="/api/rapat", tags=["rapat"], dependencies=[Depends(wajib_login)])
 
 
 def _ambil(session: Session, rapat_id: int) -> Rapat:
