@@ -1,0 +1,63 @@
+"""Konfigurasi aplikasi. Semua nilai dibaca dari .env di root proyek."""
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+load_dotenv(ROOT_DIR / ".env")
+
+DATA_DIR = Path(os.getenv("DATA_DIR", ROOT_DIR / "data"))
+AUDIO_DIR = DATA_DIR / "audio"
+TRANSKRIP_DIR = DATA_DIR / "transkrip"
+CHROMA_DIR = DATA_DIR / "chroma"
+DB_PATH = DATA_DIR / "notulen.db"
+
+for _d in (DATA_DIR, AUDIO_DIR, TRANSKRIP_DIR, CHROMA_DIR):
+    _d.mkdir(parents=True, exist_ok=True)
+
+
+def _bool(nama: str, bawaan: bool) -> bool:
+    nilai = os.getenv(nama)
+    if nilai is None or nilai.strip() == "":
+        return bawaan
+    return nilai.strip().lower() in ("1", "true", "ya", "yes")
+
+
+def _float(nama: str, bawaan: float) -> float:
+    nilai = os.getenv(nama)
+    return float(nilai) if nilai not in (None, "") else bawaan
+
+
+# --- LLM ---
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip()
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "").strip()
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").strip()
+
+# --- Speech-to-text ---
+WHISPER_MODEL = os.getenv("WHISPER_MODEL", "large-v3-turbo").strip()
+WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cuda").strip()
+# Model cadangan bila GPU tidak bisa dipakai sama sekali
+WHISPER_CPU_MODEL = os.getenv("WHISPER_CPU_MODEL", "small").strip()
+# Deteksi bahasa di setiap segmen (rapat campuran Indonesia-Inggris/daerah)
+WHISPER_LANG_PER_SEGMENT = _bool("WHISPER_LANG_PER_SEGMENT", True)
+# Kosongkan untuk deteksi otomatis; isi "id" untuk memaksa bahasa Indonesia
+WHISPER_LANGUAGE = os.getenv("WHISPER_LANGUAGE", "").strip() or None
+
+# Lokasi ffmpeg bila tidak ada di PATH
+FFMPEG_PATH = os.getenv("FFMPEG_PATH", "").strip()
+
+# --- Verifikasi bukti ---
+# Skor minimal (0-100) agar kutipan dianggap cocok dengan transkrip
+AMBANG_BUKTI = _float("AMBANG_BUKTI", 80.0)
+# Jendela pencarian kutipan di sekitar detik yang disebut LLM
+JENDELA_BUKTI_DETIK = _float("JENDELA_BUKTI_DETIK", 60.0)
+
+# --- Chatbot ---
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small").strip()
+CHUNK_DETIK = _float("CHUNK_DETIK", 60.0)
+CHUNK_OVERLAP_DETIK = _float("CHUNK_OVERLAP_DETIK", 10.0)
+
+FORMAT_AUDIO = {".mp3", ".wav", ".m4a", ".webm"}

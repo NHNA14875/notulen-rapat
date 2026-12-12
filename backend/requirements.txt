@@ -1,0 +1,17 @@
+# PyTorch dipasang terpisah dari index cu128 (RTX 5060 / Blackwell):
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
+numpy==2.4.6
+fastapi==0.168.0
+uvicorn[standard]==0.56.0
+sqlmodel==0.0.50
+python-multipart
+python-dotenv
+faster-whisper==1.2.1
+google-genai==3.9.0
+rapidfuzz==3.14.7
+sentence-transformers==6.3.0
+chromadb==1.5.9
+python-docx==1.2.0
+reportlab==5.1.3
+pytest==9.2.0
+httpx
