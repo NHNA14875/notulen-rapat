@@ -49,8 +49,47 @@ class Segmen(SQLModel, table=True):
     bahasa: str = ""
 
 
+class Notulen(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    rapat_id: int = Field(index=True, unique=True, foreign_key="rapat.id")
+    # Hasil asli sistem (tidak pernah diubah notulis) — dipakai untuk evaluasi B: sistem
+    draf_json: str = "{}"
+    # Versi yang diedit notulis; setelah disetujui menjadi notulen resmi
+    isi_json: str = "{}"
+    status: str = "draf"  # draf / disetujui
+    model_llm: str = ""
+    waktu_proses_detik: float = 0.0
+    dibuat_pada: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    diperbarui_pada: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+def _tambah_kolom_baru() -> None:
+    """Migrasi sederhana: tambahkan kolom model yang belum ada di tabel SQLite lama."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for tabel in SQLModel.metadata.sorted_tables:
+            if not insp.has_table(tabel.name):
+                continue
+            ada = {k["name"] for k in insp.get_columns(tabel.name)}
+            for kolom in tabel.columns:
+                if kolom.name not in ada:
+                    tipe = kolom.type.compile(engine.dialect)
+                    bawaan = ""
+                    if kolom.default is not None and kolom.default.is_scalar:
+                        nilai = kolom.default.arg
+                        nilai = int(nilai) if isinstance(nilai, bool) else nilai
+                        if isinstance(nilai, str):
+                            nilai = "'" + nilai.replace("'", "''") + "'"
+                        bawaan = f" DEFAULT {nilai}"
+                    conn.execute(text(
+                        f'ALTER TABLE "{tabel.name}" ADD COLUMN "{kolom.name}" {tipe}{bawaan}'))
+
+
 def init_db() -> None:
     SQLModel.metadata.create_all(engine)
+    _tambah_kolom_baru()
 
 
 def get_session():

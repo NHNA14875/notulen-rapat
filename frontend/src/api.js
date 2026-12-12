@@ -22,6 +22,8 @@ export const api = {
   unggah: (formData) => req('/rapat', { method: 'POST', body: formData }),
   hapus: (id) => req(`/rapat/${id}`, { method: 'DELETE' }),
   ulang: (id) => req(`/rapat/${id}/ulang`, { method: 'POST' }),
+  notulen: (id) => req(`/rapat/${id}/notulen`),
+  susunUlangNotulen: (id) => req(`/rapat/${id}/notulen/buat-ulang`, { method: 'POST' }),
   audioUrl: (id) => `/api/rapat/${id}/audio`,
 }
 

@@ -56,6 +56,13 @@ FFMPEG_PATH = os.getenv("FFMPEG_PATH", "").strip()
 AMBANG_BUKTI = _float("AMBANG_BUKTI", 80.0)
 # Jendela pencarian kutipan di sekitar detik yang disebut LLM
 JENDELA_BUKTI_DETIK = _float("JENDELA_BUKTI_DETIK", 60.0)
+# Kutipan lebih pendek dari ini terlalu umum (mis. "setuju") untuk dijadikan bukti
+MIN_KATA_KUTIPAN = int(_float("MIN_KATA_KUTIPAN", 3))
+
+# --- Notulen ---
+# Transkrip lebih panjang dari ini dipecah per bagian lalu digabung (±4 karakter per token)
+NOTULEN_MAKS_KARAKTER = int(_float("NOTULEN_MAKS_KARAKTER", 120000))
+NOTULEN_OVERLAP_DETIK = _float("NOTULEN_OVERLAP_DETIK", 30.0)
 
 # --- Chatbot ---
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small").strip()

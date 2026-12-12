@@ -7,7 +7,7 @@
 | 0 | Cek perlengkapan | SELESAI |
 | 1 | Struktur proyek | SELESAI |
 | 2 | Speech-to-text | SELESAI |
-| 3 | Notulen berbukti | BELUM |
+| 3 | Notulen berbukti | SELESAI |
 | 4 | Halaman notulen dan koreksi | BELUM |
 | 5 | Chatbot tanya jawab | BELUM |
 | 6 | Integrasi dan perapian | BELUM |
@@ -16,10 +16,8 @@
 
 ## BUTUH TINDAKAN HANIF
 
-1. **Isi `.env`** di root proyek (sudah saya buat dari `.env.example`, nilainya masih kosong):
-   - `GEMINI_API_KEY=` → API key dari https://aistudio.google.com/apikey
-   - `GEMINI_MODEL=` → nama model Gemini yang mau dipakai (misalnya model Flash terbaru yang tersedia di akun Anda)
-   Ini dibutuhkan mulai Fase 3. Fase 0–2 tidak butuh Gemini.
+1. ~~Isi `.env` (GEMINI_API_KEY, GEMINI_MODEL)~~: **sudah diisi** (model `gemini-3.8-flash`).
+2. (Untuk Fase 6, opsional tetapi sangat disarankan) Taruh 1–3 **rekaman latihan** rapat asli (bukan rekaman uji) di `data/latihan/`. Rekaman ini dipakai untuk memperbaiki prompt dan memilih `GEMINI_THINKING_LEVEL`. Rekaman di `data/uji/` tidak akan pernah dipakai untuk itu.
 
 ---
 
@@ -121,3 +119,79 @@ Keputusan:
 - Gejala: peringatan `huggingface_hub ... your machine does not support them (symlinks)`.
 - Penyebab (pasti): Windows tanpa Developer Mode tidak mengizinkan symlink. Cache tetap berfungsi, hanya makan sedikit ruang lebih.
 - Solusi yang dipakai: peringatan disenyapkan (`HF_HUB_DISABLE_SYMLINKS_WARNING=1`). Tidak perlu tindakan.
+
+## Fase 3 — Notulen berbukti   Status: SELESAI
+Yang dibuat:
+- `backend/app/llm.py`: interface `LLMProvider` (`generate_json`, `generate_text`) dengan `GeminiProvider` (SDK resmi `google-genai`, structured output lewat `response_json_schema`) dan `OllamaProvider` (HTTP `/api/chat` dengan `format` = JSON schema). Dipilih lewat `LLM_PROVIDER`. `.env` dibaca ulang setiap kali notulen disusun, jadi mengganti key/model tidak perlu restart server.
+- Retry sendiri dengan jeda eksponensial + jitter (bawaan 5 percobaan, mulai 5 detik) untuk 429/5xx/timeout/JSON rusak. Error yang tidak akan berhasil bila diulang (key salah, model tidak ada, 400) langsung dihentikan. Semua error diterjemahkan ke pesan Indonesia untuk UI.
+- `backend/app/notulen.py`: skema Pydantic (`ringkasan`, `keputusan[] {isi,kutipan,detik}`, `tugas[] {penanggung_jawab,isi,tenggat,kutipan,detik}`, `poin_penting[] {isi,kutipan,detik}`), prompt sistem, pemecahan transkrip panjang per batas segmen (+ tumpang tindih 30 detik), penggabungan antarbagian (poin ganda dibuang dengan `token_set_ratio ≥ 90`), dan ringkasan gabungan lewat satu panggilan LLM tambahan.
+- `backend/app/bukti.py`: **verifikasi bukti di kode**. Kutipan dan transkrip dinormalisasi (huruf kecil, tanda baca dibuang), lalu dicari dengan `rapidfuzz.fuzz.partial_ratio_alignment` pada gabungan segmen di jendela ±60 detik dari detik yang disebut LLM, sehingga kecocokan bisa melintasi dua segmen.
+  - skor ≥ ambang **dan** semua angka di kutipan ada persis di bagian transkrip itu → `terbukti`, `detik` dikoreksi ke awal segmen tempat kutipan dimulai (`detik_llm` asli tetap disimpan)
+  - selain itu → `perlu_diperiksa` dengan `alasan` untuk notulis. Bila kutipan ternyata ada di bagian lain rekaman, diberi `saran_detik` (statusnya tetap perlu diperiksa)
+- Tabel `notulen`: `draf_json` (hasil asli sistem, tidak pernah diubah, untuk evaluasi B) dan `isi_json` (versi yang nanti diedit notulis). Ditambah migrasi kolom otomatis untuk database lama.
+- Antrian diperbarui menjadi tahap `transkripsi → notulen`. Bila LLM gagal, status menjadi `gagal` dengan pesan "Transkrip sudah tersimpan, tetapi notulen gagal dibuat. <alasan>". Tombol "Proses ulang" **melanjutkan dari tahap notulen tanpa transkripsi ulang**.
+- Endpoint: `GET /api/rapat/{id}/notulen`, `POST /api/rapat/{id}/notulen/buat-ulang`.
+- Frontend: notulen per bagian dengan label `terbukti` (hijau) / `perlu diperiksa` (merah), kutipan, alasan, dan tombol menit (memutar audio dan menggulir transkrip ke segmen itu). Pemutar audio menempel di atas layar. Sudah dicek dengan screenshot di lebar desktop dan 390 px.
+- Unit test: `tests/test_bukti.py` (18 test) dan `tests/test_notulen.py` (16 test) memakai LLM palsu berlabel dummy. `conftest.py` memastikan unit test tidak pernah memanggil Gemini sungguhan.
+
+Cara mencoba:
+```powershell
+cd backend; .\.venv\Scripts\python.exe -m pytest -q
+cd ..; powershell -ExecutionPolicy Bypass -File .\run_dev.ps1
+# Unggah rekaman → tunggu status Selesai → notulen tampil dengan label bukti. Klik ▶ menit untuk lompat.
+```
+
+Hasil uji:
+- `pytest`: **38 passed** (5 dari Fase 2 + 33 dari Fase 3).
+- Kasus verifikasi bukti yang diuji (skor terhadap transkrip dummy, ambang 80):
+
+| Kasus | Skor | Status |
+|---|---|---|
+| Kutipan persis | 100 | terbukti, detik dikoreksi |
+| Tanpa tanda baca / huruf besar berbeda | 100 | terbukti |
+| Sedikit salah ketik ("angaran", "maksimall", "dikurangin") | ±97 | terbukti |
+| Kutipan melintasi dua segmen | 100 | terbukti, detik = segmen pertama |
+| Kutipan karangan | 50 | perlu diperiksa |
+| Terjemahan Indonesia dari ucapan berbahasa Inggris | 56 | perlu diperiksa (kutipan wajib bahasa asli) |
+| Kalimat asli + tambahan karangan | 56 | perlu diperiksa |
+| Tanggal diubah ("27 Februari" → "28 Februari") | ±98 | **perlu diperiksa** (pemeriksaan angka) |
+| Kutipan asli, tetapi detik meleset > 60 detik | – | perlu diperiksa + `saran_detik` |
+| Kutipan < 3 kata ("Setuju") / kosong | – | perlu diperiksa |
+
+- **Uji nyata dengan Gemini (`gemini-3.8-flash`) pada transkrip rapat dummy dari Fase 2** (129 detik):
+  - 3 keputusan, 2 tugas, 3 poin penting. **8/8 terbukti** (semua kutipan skor 100). Notulen berbahasa Indonesia, kutipan tetap dalam bahasa asli. Tidak ada informasi tambahan di luar transkrip.
+  - Dibandingkan naskah dummy: semua keputusan (tanggal/tempat, anggaran maksimal Rp6,5 juta, Google Form) dan tugas (Jenny – surat undangan – Jumat; revisi anggaran – Rabu depan) tercatat. Penanggung jawab revisi anggaran ditulis "tidak disebut" karena transkrip tidak memuat nama pembicara (Whisper tidak memisahkan pembicara). Ini jujur, tetapi menjadi keterbatasan. "Rapat berikutnya Senin jam 3" dan "publikasi oleh Budi" dimasukkan sebagai poin penting, bukan keputusan/tugas; pengelompokan seperti ini memang bisa diperdebatkan.
+  - Uji pemecahan transkrip dengan Gemini (batas dipaksa 900 karakter → 2 bagian + 1 panggilan ringkasan): 4 keputusan, 2 tugas, 3 poin penting, **9/9 terbukti**, tanpa poin ganda.
+  - Uji error sungguhan: nama model salah → "Model '…' tidak ditemukan (404). Periksa GEMINI_MODEL di .env." (tanpa retry). API key salah → "GEMINI_API_KEY ditolak (400)…" (tanpa retry). 503 "high demand" → diulang otomatis dan berhasil pada percobaan ke-2.
+- Waktu Gemini (satu panggilan, transkrip 129 detik ≈ 2.100 karakter):
+
+| Pengaturan | Waktu | Hasil |
+|---|---|---|
+| thinking bawaan model (run 1, termasuk 1× retry 503) | 73,8 detik | 8 poin, 8 terbukti |
+| thinking bawaan model (run 2) | 152,8 detik | 8 poin, 8 terbukti |
+| thinking bawaan model (lewat antrian server) | 153,7 detik | 8 poin, 8 terbukti |
+| `GEMINI_THINKING_LEVEL=LOW` | **8,8 detik** | 8 poin, 8 terbukti |
+
+Keputusan:
+- **Ambang bukti = 80** (`AMBANG_BUKTI`), jendela ±60 detik (`JENDELA_BUKTI_DETIK`), minimal 3 kata (`MIN_KATA_KUTIPAN`). Alasannya: salah ketik/salah dengar kecil masih mendapat skor ≥ 90, sedangkan kutipan karangan, terjemahan, dan kalimat asli + tambahan karangan berada di 50–60. Angka 80 memberi jarak aman di kedua sisi.
+- **Pemeriksaan angka persis** ditambahkan karena fuzzy per karakter tidak peka terhadap satu digit yang berubah ("27" vs "28" tetap ±98), padahal angka dan tanggal adalah bagian terpenting dari keputusan dan tugas.
+- Bila kutipan lebih panjang dari teks jendela, dipakai `fuzz.ratio` utuh, bukan `partial_ratio`. Alasannya, `partial_ratio` membalik arah pencarian sehingga kutipan karangan yang memuat potongan asli bisa mendapat skor 100.
+- Kutipan yang hanya ditemukan di luar jendela ±60 detik tetap `perlu_diperiksa` sesuai aturan, tetapi diberi `saran_detik` agar notulis cepat memeriksanya.
+- `temperature` tidak diatur (memakai bawaan model), karena dokumentasi Gemini generasi baru menyarankan suhu bawaan. Bisa diubah lewat `LLM_TEMPERATURE`.
+- **Thinking**: bawaan model tetap dipakai sebagai default karena kualitasnya di rapat sungguhan belum diuji. Pada rapat dummy, `LOW` 8–17× lebih cepat dengan hasil yang sama. Pilihan akhir akan ditentukan di Fase 6 memakai rekaman latihan (lihat BUTUH TINDAKAN HANIF no. 2).
+- Batas pemecahan 120.000 karakter (±30 ribu token). Rapat 30 menit ±25–30 ribu karakter, jadi biasanya cukup 1 panggilan. Batas ini sengaja jauh di bawah batas konteks model supaya model tetap fokus.
+- Retry bawaan SDK dimatikan (`attempts=1`) supaya tidak terjadi retry berlapis dan pesan error tetap jelas.
+
+### Masalah
+- Gejala: `503 UNAVAILABLE. This model is currently experiencing high demand.` pada panggilan pertama ke Gemini.
+- Penyebab (pasti): server Gemini sedang ramai, bukan kesalahan kode atau konfigurasi.
+- Sudah dicoba: 1) ulangi manual setelah 20 detik → berhasil; 2) retry otomatis di `llm.py` → berhasil pada percobaan ke-2.
+- Solusi yang dipakai: retry eksponensial (5×) + pesan jelas di UI + tombol "Proses ulang" yang tidak mentranskripsi ulang.
+
+- Gejala: latensi Gemini tinggi dan berubah-ubah (54 detik untuk prompt sangat kecil, 74–154 detik untuk transkrip 2 menit).
+- Penyebab (dugaan kuat): kombinasi beban server dan "thinking" bawaan model. Dengan `thinking_level=LOW` turun ke 8,8 detik.
+- Solusi yang dipakai: opsi `GEMINI_THINKING_LEVEL` di `.env` dan batas waktu panggilan 300 detik. Keputusan default ditunda ke Fase 6.
+
+- Gejala: `POST .../ulang` dan `.../notulen/buat-ulang` mengembalikan `{}`.
+- Penyebab (pasti): objek SQLModel kedaluwarsa setelah `commit()`.
+- Solusi yang dipakai: `session.refresh(r)` sebelum objek dikembalikan.

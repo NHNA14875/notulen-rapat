@@ -1,4 +1,5 @@
 """Endpoint rapat: unggah audio, status, transkrip, audio."""
+import json
 import shutil
 from datetime import date
 from pathlib import Path
@@ -9,7 +10,7 @@ from sqlmodel import Session, delete, select
 
 from . import config, jobs
 from .db import (JENIS_RAPAT, STATUS_GAGAL, STATUS_MENUNGGU, STATUS_NOTULEN,
-                 STATUS_TRANSKRIPSI, Rapat, Segmen, get_session)
+                 STATUS_TRANSKRIPSI, Notulen, Rapat, Segmen, get_session)
 
 router = APIRouter(prefix="/api/rapat", tags=["rapat"])
 
@@ -87,10 +88,43 @@ def proses_ulang(rapat_id: int, session: Session = Depends(get_session)):
     r = _ambil(session, rapat_id)
     if r.status != STATUS_GAGAL:
         raise HTTPException(400, "Hanya rapat berstatus gagal yang bisa diproses ulang")
+    # Lanjutkan dari tahap notulen bila transkrip sudah ada (tidak perlu transkripsi ulang)
+    mulai_dari = jobs.TAHAP_NOTULEN if jobs.sudah_ditranskripsi(r.id) else jobs.TAHAP_TRANSKRIPSI
     r.status, r.progres, r.pesan = STATUS_MENUNGGU, 0.0, "Diantrekan ulang."
     session.add(r)
     session.commit()
-    jobs.antrekan(r.id)
+    session.refresh(r)
+    jobs.antrekan(r.id, mulai_dari)
+    return r
+
+
+@router.get("/{rapat_id}/notulen")
+def notulen(rapat_id: int, session: Session = Depends(get_session)):
+    _ambil(session, rapat_id)
+    n = session.exec(select(Notulen).where(Notulen.rapat_id == rapat_id)).first()
+    if n is None:
+        raise HTTPException(404, "Notulen belum dibuat")
+    return {"rapat_id": rapat_id, "status": n.status, "model_llm": n.model_llm,
+            "waktu_proses_detik": n.waktu_proses_detik, "dibuat_pada": n.dibuat_pada,
+            "diperbarui_pada": n.diperbarui_pada, "isi": json.loads(n.isi_json)}
+
+
+@router.post("/{rapat_id}/notulen/buat-ulang")
+def buat_ulang_notulen(rapat_id: int, session: Session = Depends(get_session)):
+    """Menyusun ulang draf notulen dari transkrip yang sudah ada (menimpa draf sebelumnya)."""
+    r = _ambil(session, rapat_id)
+    if r.status in (STATUS_MENUNGGU, STATUS_TRANSKRIPSI, STATUS_NOTULEN):
+        raise HTTPException(409, "Rapat masih diproses.")
+    if not jobs.sudah_ditranskripsi(rapat_id):
+        raise HTTPException(400, "Transkrip belum ada.")
+    n = session.exec(select(Notulen).where(Notulen.rapat_id == rapat_id)).first()
+    if n is not None and n.status == "disetujui":
+        raise HTTPException(409, "Notulen sudah disetujui; tidak bisa disusun ulang.")
+    r.status, r.progres, r.pesan = STATUS_MENUNGGU, 0.0, "Menunggu giliran menyusun ulang notulen."
+    session.add(r)
+    session.commit()
+    session.refresh(r)
+    jobs.antrekan(rapat_id, jobs.TAHAP_NOTULEN)
     return r
 
 
@@ -104,6 +138,7 @@ def hapus(rapat_id: int, session: Session = Depends(get_session)):
             (config.AUDIO_DIR / nama).unlink(missing_ok=True)
     (config.TRANSKRIP_DIR / f"{rapat_id}.json").unlink(missing_ok=True)
     session.exec(delete(Segmen).where(Segmen.rapat_id == rapat_id))
+    session.exec(delete(Notulen).where(Notulen.rapat_id == rapat_id))
     session.delete(r)
     session.commit()
     return {"ok": True}
