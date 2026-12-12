@@ -1,0 +1,29 @@
+# Rahasia
+.env
+
+# Data rapat pribadi (audio, transkrip, database, Chroma)
+data/
+*.mp3
+*.wav
+*.m4a
+*.webm
+*.ogg
+*.flac
+*.mp4
+
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Hasil eval yang berisi data uji asli
+eval/hasil/
+
+# Editor / OS
+.vscode/
+Thumbs.db
