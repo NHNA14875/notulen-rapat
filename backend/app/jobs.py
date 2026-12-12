@@ -25,7 +25,9 @@ _antrian: "queue.Queue[tuple[int, str]]" = queue.Queue()
 _worker: threading.Thread | None = None
 
 TAHAP_TRANSKRIPSI = "transkripsi"
+TAHAP_INDEKS = "indeks"
 TAHAP_NOTULEN = "notulen"
+INDEKS_SAJA = "indeks_saja"  # pengindeksan latar untuk rapat lama, tanpa mengubah status
 
 
 def _perbarui(rapat_id: int, **kolom) -> None:
@@ -77,6 +79,15 @@ def sudah_ditranskripsi(rapat_id: int) -> bool:
                     and (config.AUDIO_DIR / r.path_wav).exists())
 
 
+def tahap_awal(rapat_id: int) -> str:
+    """Tahap pertama yang belum selesai, untuk melanjutkan pekerjaan yang gagal/terputus."""
+    if not sudah_ditranskripsi(rapat_id):
+        return TAHAP_TRANSKRIPSI
+    with Session(engine) as s:
+        r = s.get(Rapat, rapat_id)
+        return TAHAP_NOTULEN if r and r.diindeks else TAHAP_INDEKS
+
+
 def _tahap_transkripsi(rapat_id: int) -> None:
     from . import stt
 
@@ -95,6 +106,23 @@ def _tahap_transkripsi(rapat_id: int) -> None:
     _perbarui(rapat_id, bahasa=hasil.bahasa, model_stt=hasil.model, device_stt=hasil.device,
               waktu_transkripsi_detik=round(waktu, 2), progres=100.0,
               pesan=f"Transkripsi selesai ({len(hasil.segmen)} segmen).")
+
+
+def _tahap_indeks(rapat_id: int, ubah_status: bool = True) -> None:
+    """Indeks chatbot. Kegagalan tidak menghentikan pembuatan notulen (fitur utama)."""
+    from . import indeks
+
+    if ubah_status:
+        _perbarui(rapat_id, pesan="Membuat indeks pencarian chatbot...")
+    try:
+        jumlah = indeks.indeks_rapat(rapat_id, ambil_segmen(rapat_id))
+        _perbarui(rapat_id, diindeks=True)
+        log.info("Rapat %s diindeks: %d potongan", rapat_id, jumlah)
+    except Exception as e:
+        log.error("Indeks rapat %s gagal: %s", rapat_id, traceback.format_exc())
+        _perbarui(rapat_id, diindeks=False)
+        if ubah_status:
+            _perbarui(rapat_id, pesan=f"Indeks chatbot gagal ({type(e).__name__}); notulen tetap dibuat.")
 
 
 def simpan_notulen(rapat_id: int, data: dict) -> None:
@@ -136,14 +164,21 @@ def _tahap_notulen(rapat_id: int) -> None:
 # Urutan tahap. Fase berikutnya menambahkan tahap lain (mis. indeks chatbot) di sini.
 TAHAP: list[tuple[str, callable]] = [
     (TAHAP_TRANSKRIPSI, _tahap_transkripsi),
+    (TAHAP_INDEKS, _tahap_indeks),
     (TAHAP_NOTULEN, _tahap_notulen),
 ]
 
 
 def proses_rapat(rapat_id: int, mulai_dari: str = TAHAP_TRANSKRIPSI) -> None:
+    if mulai_dari == INDEKS_SAJA:
+        _tahap_indeks(rapat_id, ubah_status=False)
+        return
     nama_tahap = [n for n, _ in TAHAP]
-    if mulai_dari != TAHAP_TRANSKRIPSI and not sudah_ditranskripsi(rapat_id):
-        mulai_dari = TAHAP_TRANSKRIPSI
+    if mulai_dari != TAHAP_TRANSKRIPSI:
+        # Jangan melompati tahap yang belum pernah selesai
+        awal = tahap_awal(rapat_id)
+        if nama_tahap.index(awal) < nama_tahap.index(mulai_dari):
+            mulai_dari = awal
     try:
         for nama, fungsi in TAHAP[nama_tahap.index(mulai_dari):]:
             fungsi(rapat_id)
@@ -181,8 +216,14 @@ def mulai_worker() -> None:
                 s.add(r)
             s.commit()
             ids = [r.id for r in belum]
+            # Rapat lama yang selesai sebelum fitur chatbot ada: indeks di latar belakang
+            tanpa_indeks = [r.id for r in s.exec(select(Rapat).where(
+                Rapat.status == STATUS_SELESAI, Rapat.diindeks == False)).all()]  # noqa: E712
         for rapat_id in ids:
-            antrekan(rapat_id, TAHAP_NOTULEN if sudah_ditranskripsi(rapat_id) else TAHAP_TRANSKRIPSI)
+            antrekan(rapat_id, tahap_awal(rapat_id))
+        for rapat_id in tanpa_indeks:
+            if sudah_ditranskripsi(rapat_id):
+                antrekan(rapat_id, INDEKS_SAJA)
 
 
 def antrekan(rapat_id: int, mulai_dari: str = TAHAP_TRANSKRIPSI) -> None:

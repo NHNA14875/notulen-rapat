@@ -10,7 +10,7 @@ from sqlmodel import Session, delete, select
 from . import config, jobs
 from .auth import wajib_login
 from .db import (JENIS_RAPAT, STATUS_GAGAL, STATUS_MENUNGGU, STATUS_NOTULEN,
-                 STATUS_TRANSKRIPSI, Notulen, Rapat, Segmen, get_session)
+                 STATUS_TRANSKRIPSI, ChatLog, Notulen, Rapat, Segmen, get_session)
 
 router = APIRouter(prefix="/api/rapat", tags=["rapat"], dependencies=[Depends(wajib_login)])
 
@@ -88,14 +88,24 @@ def proses_ulang(rapat_id: int, session: Session = Depends(get_session)):
     r = _ambil(session, rapat_id)
     if r.status != STATUS_GAGAL:
         raise HTTPException(400, "Hanya rapat berstatus gagal yang bisa diproses ulang")
-    # Lanjutkan dari tahap notulen bila transkrip sudah ada (tidak perlu transkripsi ulang)
-    mulai_dari = jobs.TAHAP_NOTULEN if jobs.sudah_ditranskripsi(r.id) else jobs.TAHAP_TRANSKRIPSI
+    # Lanjutkan dari tahap yang belum selesai (tidak perlu transkripsi ulang)
+    mulai_dari = jobs.tahap_awal(r.id)
     r.status, r.progres, r.pesan = STATUS_MENUNGGU, 0.0, "Diantrekan ulang."
     session.add(r)
     session.commit()
     session.refresh(r)
     jobs.antrekan(r.id, mulai_dari)
     return r
+
+
+@router.post("/{rapat_id}/indeks-ulang")
+def indeks_ulang(rapat_id: int, session: Session = Depends(get_session)):
+    """Membuat ulang indeks chatbot dari transkrip (mis. setelah indeks gagal)."""
+    _ambil(session, rapat_id)
+    if not jobs.sudah_ditranskripsi(rapat_id):
+        raise HTTPException(400, "Transkrip belum ada.")
+    jobs.antrekan(rapat_id, jobs.INDEKS_SAJA)
+    return {"ok": True}
 
 
 @router.delete("/{rapat_id}")
@@ -109,6 +119,13 @@ def hapus(rapat_id: int, session: Session = Depends(get_session)):
     (config.TRANSKRIP_DIR / f"{rapat_id}.json").unlink(missing_ok=True)
     session.exec(delete(Segmen).where(Segmen.rapat_id == rapat_id))
     session.exec(delete(Notulen).where(Notulen.rapat_id == rapat_id))
+    session.exec(delete(ChatLog).where(ChatLog.rapat_id == rapat_id))
+    try:
+        from . import indeks
+
+        indeks.hapus_indeks(rapat_id)
+    except Exception:  # indeks belum pernah dibuat / Chroma tidak tersedia
+        pass
     session.delete(r)
     session.commit()
     return {"ok": True}

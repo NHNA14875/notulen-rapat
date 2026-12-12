@@ -5,6 +5,7 @@ import tempfile
 
 _tmp = tempfile.mkdtemp(prefix="notulen_test_")
 os.environ["DATA_DIR"] = _tmp
+os.environ["PEMANASAN_EMBEDDING"] = "false"
 
 import pytest  # noqa: E402
 
@@ -39,5 +40,36 @@ class LLMPalsu(LLMProvider):
 @pytest.fixture(autouse=True)
 def llm_palsu(monkeypatch):
     palsu = LLMPalsu()
-    monkeypatch.setattr("app.notulen.get_provider", lambda: palsu)
+    monkeypatch.setattr("app.notulen.get_provider", lambda **k: palsu)
+    monkeypatch.setattr("app.chatbot.get_provider", lambda **k: palsu)
     return palsu
+
+
+class EmbedderPalsu:
+    """Embedding dummy (hash kata → vektor 64 dimensi). Unit test tidak mengunduh model e5."""
+
+    nama = "palsu/dummy"
+
+    def _vektor(self, teks):
+        import hashlib
+        import math
+        import re
+
+        v = [0.0] * 64
+        for kata in re.findall(r"\w+", teks.lower()):
+            v[int(hashlib.md5(kata.encode()).hexdigest(), 16) % 64] += 1.0
+        n = math.sqrt(sum(x * x for x in v)) or 1.0
+        return [x / n for x in v]
+
+    def passage(self, teks):
+        return [self._vektor(t) for t in teks]
+
+    def query(self, teks):
+        return self._vektor(teks)
+
+
+@pytest.fixture(autouse=True)
+def embedder_palsu(monkeypatch):
+    e = EmbedderPalsu()
+    monkeypatch.setattr("app.indeks.get_embedder", lambda: e)
+    return e

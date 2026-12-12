@@ -39,6 +39,7 @@ class Rapat(SQLModel, table=True):
     waktu_notulen_detik: float = 0.0
     dibuat_pada: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     selesai_pada: Optional[datetime] = None  # semua tahap sistem selesai
+    diindeks: bool = False  # potongan transkrip sudah masuk indeks chatbot
 
 
 class Segmen(SQLModel, table=True):
@@ -68,6 +69,22 @@ class Notulen(SQLModel, table=True):
     disetujui_pada: Optional[datetime] = None  # terakhir kali menekan Setujui
     durasi_aktif_detik: float = 0.0  # waktu halaman terbuka DAN notulis aktif (tidak diam > 2 menit)
     durasi_total_detik: float = 0.0  # dibuka_pertama_pada → disetujui_pada (jam dinding)
+
+
+class ChatLog(SQLModel, table=True):
+    """Riwayat tanya jawab chatbot, termasuk waktu (RQ2: waktu mencari informasi)."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    rapat_id: Optional[int] = Field(default=None, index=True)  # None = semua rapat
+    pertanyaan: str
+    jawaban: str = ""
+    jawaban_dengan_sumber: str = ""
+    ditemukan: bool = False
+    tanpa_sumber: bool = False
+    sumber_json: str = "[]"
+    model: str = ""
+    waktu_server_detik: float = 0.0  # pencarian + LLM + verifikasi di server
+    waktu_tampil_detik: Optional[float] = None  # dari tombol kirim sampai jawaban tampil (diukur browser)
+    dibuat_pada: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 def sebagai_utc(dt: Optional[datetime]) -> Optional[datetime]:

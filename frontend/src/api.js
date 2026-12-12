@@ -31,6 +31,10 @@ export const api = {
   bukaKembali: (id) => req(`/rapat/${id}/notulen/buka-kembali`, { method: 'POST' }),
   eksporUrl: (id, format) => `/api/rapat/${id}/notulen/ekspor?format=${format}`,
   waktuUrl: (id) => `/api/rapat/${id}/notulen/waktu`,
+  indeksUlang: (id) => req(`/rapat/${id}/indeks-ulang`, { method: 'POST' }),
+  tanya: (pertanyaan, rapatId) => req('/chat', json('POST', { pertanyaan, rapat_id: rapatId ?? null })),
+  laporWaktuChat: (chatId, detik) => req(`/chat/${chatId}/waktu`, json('POST', { detik })),
+  riwayatChat: (rapatId) => req(rapatId != null ? `/chat?rapat_id=${rapatId}` : '/chat'),
   audioUrl: (id) => `/api/rapat/${id}/audio`,
 }
 

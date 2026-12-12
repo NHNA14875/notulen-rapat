@@ -73,5 +73,7 @@ NOTULEN_OVERLAP_DETIK = _float("NOTULEN_OVERLAP_DETIK", 30.0)
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small").strip()
 CHUNK_DETIK = _float("CHUNK_DETIK", 60.0)
 CHUNK_OVERLAP_DETIK = _float("CHUNK_OVERLAP_DETIK", 10.0)
+# Muat model embedding saat server start (pertanyaan pertama tidak menunggu ±10 detik)
+PEMANASAN_EMBEDDING = _bool("PEMANASAN_EMBEDDING", True)
 
 FORMAT_AUDIO = {".mp3", ".wav", ".m4a", ".webm"}

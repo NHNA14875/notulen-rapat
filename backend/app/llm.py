@@ -6,6 +6,7 @@ Kesalahan API diubah menjadi `LLMError` berbahasa Indonesia agar bisa ditampilka
 import logging
 import os
 import random
+import re
 import time
 from abc import ABC, abstractmethod
 from typing import Callable, Optional, Type, TypeVar
@@ -22,9 +23,10 @@ T = TypeVar("T", bound=BaseModel)
 class LLMError(RuntimeError):
     """Kesalahan LLM dengan pesan yang siap ditampilkan ke pengguna."""
 
-    def __init__(self, pesan: str, bisa_diulang: bool = False):
+    def __init__(self, pesan: str, bisa_diulang: bool = False, jeda_saran: Optional[float] = None):
         super().__init__(pesan)
         self.bisa_diulang = bisa_diulang
+        self.jeda_saran = jeda_saran  # saran jeda (detik) dari server, mis. RetryInfo Gemini
 
 
 class LLMProvider(ABC):
@@ -52,6 +54,8 @@ def panggil_dengan_retry(fungsi: Callable[[], T], percobaan: int, jeda_awal: flo
                     raise LLMError(f"{e} (sudah dicoba {percobaan} kali)", bisa_diulang=True) from e
                 raise
             jeda = min(jeda_maks, jeda_awal * (2 ** (ke - 1))) * (0.8 + 0.4 * random.random())
+            if e.jeda_saran:
+                jeda = min(jeda_maks, max(jeda, e.jeda_saran))
             log.warning("LLM gagal (percobaan %d/%d): %s. Mencoba lagi dalam %.0f detik.",
                         ke, percobaan, e, jeda)
             tidur(jeda)
@@ -130,12 +134,41 @@ class GeminiProvider(LLMProvider):
                                     self.percobaan, self.jeda_awal)
 
 
+def _info_kuota(e) -> tuple[str, str, Optional[float]]:
+    """(quotaId, quotaValue, retryDelay detik) dari detail error 429 Gemini, bila ada."""
+    kuota_id, nilai, jeda = "", "", None
+    detail = getattr(e, "details", None)
+    if isinstance(detail, dict):
+        for d in detail.get("error", {}).get("details", []) or []:
+            jenis = str(d.get("@type", ""))
+            if jenis.endswith("QuotaFailure") and d.get("violations"):
+                kuota_id = str(d["violations"][0].get("quotaId", ""))
+                nilai = str(d["violations"][0].get("quotaValue", ""))
+            elif jenis.endswith("RetryInfo"):
+                cocok = re.fullmatch(r"([\d.]+)s", str(d.get("retryDelay", "")))
+                jeda = float(cocok.group(1)) if cocok else None
+    return kuota_id, nilai, jeda
+
+
+def _format_jam(detik: float) -> str:
+    j, m = int(detik // 3600), int(detik % 3600 // 60)
+    return f"{j} jam {m} menit" if j else f"{max(m, 1)} menit"
+
+
 def _terjemahkan_error_gemini(e, model: str) -> LLMError:
     kode = getattr(e, "code", 0) or 0
     pesan_asli = (getattr(e, "message", "") or str(e))[:200]
     if kode == 429:
-        return LLMError("Kuota Gemini habis atau terlalu banyak permintaan (429). Tunggu beberapa menit, "
-                        f"atau periksa kuota di Google AI Studio. Detail: {pesan_asli}", bisa_diulang=True)
+        kuota_id, nilai, jeda = _info_kuota(e)
+        if "PerDay" in kuota_id:
+            # Kuota harian: mengulang dalam hitungan detik tidak ada gunanya
+            sisa = f" Kuota pulih dalam ±{_format_jam(jeda)}." if jeda else ""
+            return LLMError(
+                f"Kuota harian Gemini untuk model '{model}' habis ({nilai or '?'} permintaan/hari pada akun ini)."
+                f"{sisa} Pilihan: tunggu, ganti GEMINI_MODEL ke model lain, aktifkan billing di Google AI Studio, "
+                "atau pakai LLM_PROVIDER=ollama.")
+        return LLMError("Batas permintaan Gemini per menit tercapai (429). Sistem mencoba lagi otomatis. "
+                        f"Detail: {pesan_asli}", bisa_diulang=True, jeda_saran=jeda)
     if kode in (500, 502, 503, 504):
         return LLMError(f"Server Gemini sedang sibuk/bermasalah ({kode}). Detail: {pesan_asli}",
                         bisa_diulang=True)
@@ -193,8 +226,9 @@ class OllamaProvider(LLMProvider):
         return panggil_dengan_retry(lambda: self._chat(system, prompt), self.percobaan, self.jeda_awal)
 
 
-def get_provider() -> LLMProvider:
-    """Membaca ulang .env setiap kali, agar perubahan API key/model tidak perlu restart server."""
+def get_provider(thinking_level: Optional[str] = None) -> LLMProvider:
+    """Membaca ulang .env setiap kali, agar perubahan API key/model tidak perlu restart server.
+    `thinking_level` menimpa GEMINI_THINKING_LEVEL (dipakai chatbot)."""
     load_dotenv(config.ROOT_DIR / ".env", override=True)
     nama = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
     timeout = float(os.getenv("LLM_TIMEOUT_DETIK", "") or 300)
@@ -205,7 +239,7 @@ def get_provider() -> LLMProvider:
     if nama == "gemini":
         return GeminiProvider(os.getenv("GEMINI_API_KEY", "").strip(),
                               os.getenv("GEMINI_MODEL", "").strip(), timeout, percobaan, jeda, temperature,
-                              os.getenv("GEMINI_THINKING_LEVEL", "").strip())
+                              thinking_level or os.getenv("GEMINI_THINKING_LEVEL", "").strip())
     if nama == "ollama":
         return OllamaProvider(os.getenv("OLLAMA_MODEL", "").strip(),
                               os.getenv("OLLAMA_URL", config.OLLAMA_URL), timeout, percobaan, jeda,

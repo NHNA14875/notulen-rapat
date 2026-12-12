@@ -1,4 +1,5 @@
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
+import ChatSemua from './pages/ChatSemua.jsx'
 import DaftarRapat from './pages/DaftarRapat.jsx'
 import DetailRapat from './pages/DetailRapat.jsx'
 
@@ -14,6 +15,9 @@ export default function App() {
             <Link to="/" className="hover:text-slate-900">
               Daftar rapat
             </Link>
+            <Link to="/chat" className="hover:text-slate-900">
+              Tanya semua rapat
+            </Link>
           </nav>
         </div>
       </header>
@@ -21,6 +25,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<DaftarRapat />} />
           <Route path="/rapat/:id" element={<DetailRapat />} />
+          <Route path="/chat" element={<ChatSemua />} />
         </Routes>
       </main>
     </BrowserRouter>

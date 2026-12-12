@@ -9,7 +9,7 @@
 | 2 | Speech-to-text | SELESAI |
 | 3 | Notulen berbukti | SELESAI |
 | 4 | Halaman notulen dan koreksi | SELESAI |
-| 5 | Chatbot tanya jawab | BELUM |
+| 5 | Chatbot tanya jawab | SELESAI (uji UI dengan LLM sungguhan menunggu kuota Gemini pulih) |
 | 6 | Integrasi dan perapian | BELUM |
 | 6b | Fleksibel untuk di-deploy | PERSIAPAN (struktur disiapkan sejak Fase 4) |
 | 7 | Alat pengujian | BELUM |
@@ -19,6 +19,12 @@
 
 1. ~~Isi `.env` (GEMINI_API_KEY, GEMINI_MODEL)~~: **sudah diisi** (model `gemini-3.8-flash`).
 2. (Untuk Fase 6, opsional tetapi sangat disarankan) Taruh 1–3 **rekaman latihan** rapat asli (bukan rekaman uji) di `data/latihan/`. Rekaman ini dipakai untuk memperbaiki prompt dan memilih `GEMINI_THINKING_LEVEL`. Rekaman di `data/uji/` tidak akan pernah dipakai untuk itu.
+3. **Kuota Gemini gratis hanya 20 permintaan/hari** untuk `gemini-3.8-flash` (dari pesan error Google: `GenerateRequestsPerDayPerProjectPerModel-FreeTier`, nilai 20). Kuota hari ini (13 Desember 2026) habis oleh uji teknis saya. Satu notulen = 1 permintaan (rapat ≤ ±2 jam), satu pertanyaan chatbot = 1 permintaan. Uji akhir Fase 7 butuh ±42 permintaan (12 notulen + 30 pertanyaan), belum termasuk percobaan ulang. Mohon pilih salah satu:
+   a. aktifkan billing (tier berbayar) di Google AI Studio; atau
+   b. ganti `GEMINI_MODEL` ke model yang kuota gratisnya lebih besar (cek di https://ai.dev/rate-limit); atau
+   c. jalankan uji akhir selama ≥ 3 hari (≤ 20 permintaan/hari); atau
+   d. pakai `LLM_PROVIDER=ollama` (lokal, butuh instalasi Ollama + model).
+   Bila keputusan Anda mengubah model atau provider, hasil uji harus dicatat dengan model yang benar-benar dipakai.
 
 ---
 
@@ -271,3 +277,84 @@ Keputusan:
 - Gejala: screenshot Edge headless di lebar 390 px tampak terpotong di kanan.
 - Penyebab (pasti): Edge headless punya lebar jendela minimum 492 px, jadi ini artefak alat screenshot, bukan masalah tata letak.
 - Solusi yang dipakai: tampilan ponsel diuji dengan viewport Playwright 390 px.
+
+## Fase 5 — Chatbot tanya jawab   Status: SELESAI (uji UI dengan LLM sungguhan menunggu kuota)
+Yang dibuat:
+- `backend/app/indeks.py`:
+  - Transkrip dipotong per ±60 detik dengan tumpang tindih ±10 detik (`CHUNK_DETIK`, `CHUNK_OVERLAP_DETIK`).
+  - Embedding lokal `intfloat/multilingual-e5-small` (sentence-transformers, GPU bila ada, awalan `query:`/`passage:` sesuai model).
+  - Disimpan di Chroma persisten `data/chroma` dengan metadata `rapat_id`, `mulai_detik`, `selesai_detik`. Telemetri Chroma dimatikan.
+  - **Pencarian hibrida**: kemiripan vektor + BM25 (untuk nama/angka/istilah persis), digabung dengan Reciprocal Rank Fusion.
+- `backend/app/chatbot.py`:
+  - Potongan relevan → Gemini (structured output: `ditemukan`, `jawaban`, `sumber[] {potongan, detik, kutipan}`).
+  - **Kutipan sumber diverifikasi di kode** dengan fungsi yang sama seperti notulen (`verifikasi_kutipan`, ±60 detik, cek angka). Menit dikoreksi ke segmen yang cocok.
+  - Bila jawaban "ditemukan" tetapi tidak ada satu pun kutipan yang terbukti → `tanpa_sumber=true`, dan UI menampilkan peringatan merah.
+  - Bila tidak ada di rekaman → "Tidak ditemukan di rekaman." (indeks kosong → LLM tidak dipanggil sama sekali).
+  - `jawaban_dengan_sumber` = jawaban + "(Sumber: judul rapat, menit m:ss)", untuk dipakai di alat uji Fase 7.
+- `backend/app/routes_chat.py`: `POST /api/chat` (satu rapat atau semua rapat), `POST /api/chat/{id}/waktu`, `GET /api/chat`. Error LLM → HTTP 502 dengan pesan jelas.
+- Tabel `chatlog`: pertanyaan, jawaban, sumber, model, `waktu_server_detik` (pencarian + LLM + verifikasi), `waktu_tampil_detik` (diukur browser dari tombol Kirim sampai jawaban selesai digambar; RQ2).
+- Antrian: tahap baru `transkripsi → indeks → notulen`. Indeks dibuat **sebelum** notulen supaya chatbot tetap bisa dipakai walau notulen gagal (mis. kuota). Kegagalan indeks tidak menghentikan notulen. Rapat lama yang belum diindeks diindeks otomatis saat server start. Ada endpoint `POST /api/rapat/{id}/indeks-ulang`. Menghapus rapat juga menghapus indeks dan riwayat chat-nya.
+- Pemanasan model embedding + Chroma di latar saat server start (`PEMANASAN_EMBEDDING`).
+- Frontend:
+  - Tab **"Tanya rapat ini"** di halaman rapat (di samping Transkrip). Klik sumber → audio lompat ke menit itu.
+  - Halaman **"Tanya semua rapat"** (`/chat`). Klik sumber → membuka `/rapat/{id}?t=detik` dan audio lompat ke menit itu.
+  - Indikator "Mencari di rekaman... (n detik)", riwayat chat, "Dijawab dalam x detik".
+- Penanganan kuota Gemini diperbaiki: **kuota harian** (`...PerDay...`) tidak di-retry lagi dan pesannya menyebut sisa waktu sampai kuota pulih. Untuk kuota per menit dipakai saran `retryDelay` dari Google.
+- Test: `tests/test_chatbot.py` (9 test, embedding palsu + LLM palsu), 2 test kuota baru di `tests/test_notulen.py`, uji UI `tests/e2e/uji_ui_chat.py`.
+
+Cara mencoba:
+```powershell
+cd backend; .\.venv\Scripts\python.exe -m pytest -q
+cd ..; powershell -ExecutionPolicy Bypass -File .\run_dev.ps1
+# Halaman rapat → tab "Tanya rapat ini", atau menu "Tanya semua rapat"
+# Uji UI tanpa memakai kuota (jawaban LLM = rekaman respons asli):
+cd backend; .\.venv\Scripts\python.exe -m tests.e2e.uji_ui_chat --rapat 1 --tiruan --keluar ..\data\e2e
+```
+
+Hasil uji:
+- `pytest`: **56 passed** (termasuk: pemotongan 60 detik + tumpang tindih, BM25/RRF, indeks + filter per rapat, jawaban bersumber terverifikasi, kutipan karangan → peringatan, tidak ditemukan, indeks kosong tanpa panggilan LLM, API satu/semua rapat, error 429 → 502, hapus rapat → indeks terhapus).
+- **Uji nyata (e5 + Gemini `gemini-3.8-flash`) pada rapat dummy #1** (7 pertanyaan teknis yang jawabannya diketahui dari naskah dummy; bukan data penelitian):
+
+| Pertanyaan | Thinking LOW | Thinking bawaan |
+|---|---|---|
+| Kapan dan di mana seminar diadakan? | benar, sumber 0:27 terbukti (53,4 s) | benar, 0:27 terbukti (25,9 s) |
+| Siapa yang mengirim surat undangan … dan kapan tenggatnya? | benar (Jenny, Jumat), 0:53 (42,6 s) | benar, 0:53 (16,9 s; 1× retry 503) |
+| Berapa anggaran maksimal yang disepakati? | benar (Rp6.500.000), 1:16 (30,4 s) | benar, 1:16 (31,7 s) |
+| Aplikasi apa untuk formulir pendaftaran? | benar (Google Form), 1:56 (34,0 s) | benar, 1:56 (51,9 s) |
+| Siapa yang memegang publikasi Instagram? | benar (Budi), 1:41 (23,7 s) | benar, 1:41 (40,6 s) |
+| Berapa harga tiket masuk seminar? (tidak ada di rekaman) | "Tidak ditemukan di rekaman." (22,6 s) | **gagal: kuota harian habis** |
+| When is the next meeting? (bahasa Inggris) | benar, dijawab dalam bahasa Indonesia, 2:00 (27,4 s) | **gagal: kuota harian habis** |
+
+  Semua sumber yang dikutip berstatus terbukti (skor 100). Tidak ada jawaban karangan.
+- Waktu komponen lokal: muat e5 dari cache 11,2 detik (sekali per server hidup, sekarang dilakukan saat start); pencarian pertama 1,5 detik (pemanasan CUDA); pencarian berikutnya **0,012–0,017 detik**. Indeks rapat dummy 2 menit = 3 potongan.
+- **Uji UI (Playwright + Edge, mode `--tiruan`)** pada salinan data: **8/8 pemeriksaan lulus, stabil 3× berturut-turut**:
+  - rapat lama terindeks otomatis saat server start (log: "Rapat 1 diindeks: 3 potongan")
+  - jawaban dan sumber "▶ menit 1:16" tampil
+  - waktu tampil dilaporkan ke server
+  - klik sumber → `audio.currentTime` 77,5 (sumber 76,58)
+  - chat semua rapat menampilkan judul rapat di sumber
+  - klik sumber di halaman semua rapat → membuka `/rapat/1?t=101` dan audio di 102,8
+  - pertanyaan di luar rekaman → "Tidak ditemukan di rekaman."
+- **Belum diuji**: uji UI chat dengan LLM sungguhan (mode bawaan skrip) karena kuota harian habis. Akan dijalankan setelah kuota pulih (paling lambat di Fase 6).
+
+Keputusan:
+- **Hibrida vektor + BM25**: e5-small kuat untuk makna, tetapi kadang kurang tepat untuk nama orang dan angka (yang sering ditanyakan tentang rapat). BM25 menutup celah itu tanpa biaya API.
+- Chat **satu putaran** (setiap pertanyaan berdiri sendiri, tanpa riwayat percakapan ke LLM). Lebih mudah diverifikasi dan lebih jujur untuk evaluasi 30 pertanyaan. Pertanyaan lanjutan perlu ditulis lengkap.
+- Sumber diverifikasi dengan aturan yang sama dengan notulen, sehingga label "terbukti" berarti hal yang sama di seluruh aplikasi.
+- Thinking untuk chat: `GEMINI_THINKING_LEVEL_CHAT` (kosong = sama dengan `GEMINI_THINKING_LEVEL` / bawaan model). Pada uji ini LOW dan bawaan sama-sama benar dan **tidak berbeda kecepatan** (rata-rata ±33 detik; beban server Gemini lebih menentukan). Default belum diubah; diputuskan di Fase 6 bersama thinking notulen.
+- Waktu tampil diukur di browser setelah jawaban digambar (`requestAnimationFrame`) supaya mencakup jaringan + server + render, sesuai definisi "dari pertanyaan dikirim sampai jawaban tampil".
+
+### Masalah
+- Gejala: `429 RESOURCE_EXHAUSTED … Generate content requests per day limit exceeded on Free Tier … limit: 20, model: gemini-3.8-flash … Please retry in 13h47m`.
+- Penyebab (pasti): kuota gratis 20 permintaan/hari per model, habis oleh uji teknis Fase 3–5 hari ini.
+- Sudah dicoba: 1) retry eksponensial 5× (sampai ±40 detik) → tetap gagal karena kuota harian; 2) membaca detail error (`QuotaFailure`, `RetryInfo`) → kuota harian dikenali.
+- Solusi yang dipakai: kuota harian tidak di-retry dan pesannya jelas (gagal dalam 1,3 detik, bukan ±75 detik). Uji UI chat memakai rekaman respons asli. **Keputusan kuota untuk uji akhir: lihat BUTUH TINDAKAN HANIF no. 3.**
+
+- Gejala: skrip uji teknis berhenti dengan `sqlite3.OperationalError: no such column: rapat.selesai_pada`.
+- Penyebab (pasti): skrip memakai database lama tanpa menjalankan migrasi (`init_db()` hanya dipanggil saat server start).
+- Solusi yang dipakai: skrip memanggil `init_db()`. Catatan untuk Fase 7: semua skrip di `eval/` wajib memanggil `init_db()`.
+
+- Gejala: uji UI chat mode tiruan kadang gagal di pemeriksaan indikator "Mencari di rekaman...".
+- Penyebab (pasti): `time.sleep` di handler tiruan Playwright mode sinkron memblokir thread yang sama dengan pemeriksaan, sehingga jawaban sudah tampil sebelum indikator sempat dicek. Ini masalah skrip uji, bukan aplikasi.
+- Sudah dicoba: 1) jeda 1,5 detik di handler → tidak stabil (1 dari 3 lulus); 2) tanpa jeda + indikator hanya diperiksa di mode LLM sungguhan → stabil 3/3.
+- Solusi yang dipakai: nomor 2.

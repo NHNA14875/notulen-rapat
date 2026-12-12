@@ -113,7 +113,7 @@ def test_error_tidak_bisa_diulang_langsung_dilempar():
 
 
 @pytest.mark.parametrize("kode,diulang,kata", [
-    (429, True, "Kuota"), (503, True, "sibuk"), (401, False, "API key"),
+    (429, True, "per menit"), (503, True, "sibuk"), (401, False, "API key"),
     (404, False, "tidak ditemukan"), (400, False, "ditolak")])
 def test_terjemahan_error_gemini(kode, diulang, kata):
     from google.genai import errors
@@ -123,6 +123,39 @@ def test_terjemahan_error_gemini(kode, diulang, kata):
     hasil = _terjemahkan_error_gemini(e, "model-dummy")
     assert hasil.bisa_diulang is diulang
     assert kata in str(hasil)
+
+
+def test_kuota_harian_tidak_diulang_dan_menyebut_waktu_pulih():
+    from google.genai import errors
+
+    detail = {"error": {"code": 429, "message": "dummy", "status": "RESOURCE_EXHAUSTED", "details": [
+        {"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [
+            {"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier", "quotaValue": "20"}]},
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "49622s"}]}}
+    hasil = _terjemahkan_error_gemini(errors.ClientError(429, detail), "model-dummy")
+    assert hasil.bisa_diulang is False
+    assert "harian" in str(hasil) and "20 permintaan/hari" in str(hasil) and "13 jam 47 menit" in str(hasil)
+
+
+def test_kuota_per_menit_memakai_saran_jeda_server():
+    from google.genai import errors
+
+    detail = {"error": {"code": 429, "message": "dummy", "details": [
+        {"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [
+            {"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "quotaValue": "5"}]},
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "31s"}]}}
+    e = _terjemahkan_error_gemini(errors.ClientError(429, detail), "model-dummy")
+    assert e.bisa_diulang is True and e.jeda_saran == 31.0
+    jeda, hitung = [], {"n": 0}
+
+    def fungsi():
+        hitung["n"] += 1
+        if hitung["n"] == 1:
+            raise e
+        return "ok"
+
+    assert panggil_dengan_retry(fungsi, percobaan=3, jeda_awal=1, tidur=jeda.append) == "ok"
+    assert jeda[0] == 31.0
 
 
 def test_gemini_tanpa_api_key_memberi_pesan_jelas():

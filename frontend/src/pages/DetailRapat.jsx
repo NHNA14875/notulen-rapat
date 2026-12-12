@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, formatDurasi, formatMenit, LABEL_JENIS } from '../api.js'
+import ChatPanel from '../components/ChatPanel.jsx'
 import NotulenPanel from '../components/NotulenPanel.jsx'
 import { LencanaStatus, ProgresRapat } from '../components/StatusRapat.jsx'
 
@@ -14,8 +15,11 @@ export default function DetailRapat() {
   const [notulen, setNotulen] = useState(null)
   const [error, setError] = useState('')
   const [aktif, setAktif] = useState(null)
+  const [tab, setTab] = useState('transkrip')
+  const [params] = useSearchParams()
   const audioRef = useRef(null)
   const segmenRef = useRef({})
+  const sudahLompatAwal = useRef(false)
 
   const muat = useCallback(async () => {
     try {
@@ -47,8 +51,12 @@ export default function DetailRapat() {
     (detik) => {
       const a = audioRef.current
       if (a) {
-        a.currentTime = detik
-        a.play().catch(() => {})
+        const putar = () => {
+          a.currentTime = detik
+          a.play().catch(() => {}) // bisa ditolak browser bila belum ada interaksi pengguna
+        }
+        if (a.readyState >= 1) putar()
+        else a.addEventListener('loadedmetadata', putar, { once: true })
       }
       const seg = [...segmen].reverse().find((s) => s.mulai_detik <= detik + 0.05) || segmen[0]
       if (seg) {
@@ -58,6 +66,20 @@ export default function DetailRapat() {
     },
     [segmen],
   )
+
+  // Dibuka dari sumber chat semua rapat: /rapat/:id?t=detik
+  useEffect(() => {
+    const t = params.get('t')
+    if (t == null || sudahLompatAwal.current || segmen.length === 0) return
+    sudahLompatAwal.current = true
+    lompat(Number(t))
+  }, [params, segmen, lompat])
+
+  async function indeksUlang() {
+    await api.indeksUlang(id)
+    alert('Indeks sedang dibuat ulang. Coba lagi sebentar.')
+    setTimeout(muat, 3000)
+  }
 
   async function hapus() {
     if (!confirm('Hapus rapat ini beserta rekaman, transkrip, dan notulennya?')) return
@@ -153,25 +175,53 @@ export default function DetailRapat() {
 
         {segmen.length > 0 && (
           <section className="rounded-lg border border-slate-200 bg-white lg:sticky lg:top-20 lg:self-start">
-            <h2 className="border-b border-slate-200 px-4 py-2 font-semibold">Transkrip</h2>
-            <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">
-              {segmen.map((s) => (
-                <li
-                  key={s.id}
-                  ref={(el) => (segmenRef.current[kunciSegmen(s)] = el)}
-                  className={`flex gap-3 px-4 py-2 text-sm ${aktif === kunciSegmen(s) ? 'bg-yellow-100' : ''}`}
+            <div className="flex border-b border-slate-200 text-sm">
+              {[
+                ['transkrip', 'Transkrip'],
+                ['chat', 'Tanya rapat ini'],
+              ].map(([k, label]) => (
+                <button
+                  key={k}
+                  onClick={() => setTab(k)}
+                  className={`px-4 py-2 font-semibold ${
+                    tab === k ? 'border-b-2 border-blue-600 text-blue-700' : 'text-slate-500 hover:text-slate-800'
+                  }`}
                 >
-                  <button
-                    onClick={() => lompat(s.mulai_detik)}
-                    className="w-12 shrink-0 text-left font-mono text-xs text-blue-700 hover:underline"
-                  >
-                    {formatMenit(s.mulai_detik)}
-                  </button>
-                  <span className="flex-1">{s.teks}</span>
-                  {s.bahasa && <span className="shrink-0 text-xs text-slate-400">{s.bahasa}</span>}
-                </li>
+                  {label}
+                </button>
               ))}
-            </ul>
+            </div>
+            {tab === 'transkrip' ? (
+              <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">
+                {segmen.map((s) => (
+                  <li
+                    key={s.id}
+                    ref={(el) => (segmenRef.current[kunciSegmen(s)] = el)}
+                    className={`flex gap-3 px-4 py-2 text-sm ${aktif === kunciSegmen(s) ? 'bg-yellow-100' : ''}`}
+                  >
+                    <button
+                      onClick={() => lompat(s.mulai_detik)}
+                      className="w-12 shrink-0 text-left font-mono text-xs text-blue-700 hover:underline"
+                    >
+                      {formatMenit(s.mulai_detik)}
+                    </button>
+                    <span className="flex-1">{s.teks}</span>
+                    {s.bahasa && <span className="shrink-0 text-xs text-slate-400">{s.bahasa}</span>}
+                  </li>
+                ))}
+              </ul>
+            ) : rapat.diindeks ? (
+              <ChatPanel rapatId={rapat.id} onSumber={(s) => lompat(s.detik)} />
+            ) : (
+              <div className="space-y-2 p-4 text-sm text-slate-600">
+                <p>{sedangProses ? 'Indeks chatbot sedang disiapkan...' : 'Indeks chatbot untuk rapat ini belum ada.'}</p>
+                {!sedangProses && (
+                  <button onClick={indeksUlang} className="rounded border border-slate-300 px-3 py-1.5 hover:bg-slate-50">
+                    Indeks ulang
+                  </button>
+                )}
+              </div>
+            )}
           </section>
         )}
       </div>
