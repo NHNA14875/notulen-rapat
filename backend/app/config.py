@@ -90,7 +90,11 @@ FORMAT_AUDIO = {".mp3", ".wav", ".m4a", ".webm"}
 # dev = backend + Vite terpisah (run_dev.ps1); produksi = frontend hasil build dilayani FastAPI di satu port
 APP_MODE = os.getenv("APP_MODE", "dev").strip().lower()
 PRODUKSI = APP_MODE in ("produksi", "production", "prod")
-# Kunci rahasia untuk HMAC token sesi. Wajib di produksi; di dev dibuat otomatis di DATA_DIR/.secret_key
+# Login opsional. false (bawaan) = semua halaman langsung terbuka tanpa halaman Masuk (dev/uji di laptop).
+# true = username + sandi wajib untuk semua endpoint data dan audio. Produksi + false: hanya akses langsung
+# dari 127.0.0.1 yang dilayani (lihat main.HanyaLokal), dan peringatan ditulis ke log saat start.
+AUTH_AKTIF = _bool("AUTH_AKTIF", False)
+# Kunci rahasia untuk HMAC token sesi. Wajib di produksi bila AUTH_AKTIF=true; di dev dibuat otomatis di DATA_DIR/.secret_key
 SECRET_KEY = os.getenv("SECRET_KEY", "").strip()
 # Cookie sesi hanya dikirim lewat HTTPS. Bawaan: aktif di produksi
 COOKIE_SECURE = _bool("COOKIE_SECURE", PRODUKSI)

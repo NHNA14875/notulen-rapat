@@ -1,4 +1,5 @@
-r"""Uji ujung ke ujung Fase 6b lewat browser (Edge headless, Playwright): mode produksi + login. TANPA kuota LLM.
+r"""Uji ujung ke ujung Fase 6b lewat browser (Edge headless, Playwright): mode produksi dengan login
+(AUTH_AKTIF=true) lalu tanpa login (AUTH_AKTIF=false, hanya 127.0.0.1). TANPA kuota LLM.
 
 Skrip ini sendiri yang menyiapkan semuanya:
 - DATA_DIR sementara berisi SALINAN rapat dummy yang sudah selesai (rapat, segmen, notulen, audio) dari data/.
@@ -61,17 +62,17 @@ def siapkan_data(tmp: Path, rapat_id: int, env: dict) -> str:
     return judul
 
 
-def main():
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else DATA_ASLI / "uji_e2e_login"  # data/ tidak di-commit
-    out.mkdir(parents=True, exist_ok=True)
-    rapat_id = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+def jalankan_mode(out: Path, rapat_id: int, auth_aktif: bool):
+    """Satu server produksi dengan salinan data dummy baru; AUTH_AKTIF sesuai argumen."""
     tmp = Path(tempfile.mkdtemp(prefix="e2e_login_"))
-    env = {**os.environ, "APP_MODE": "produksi", "DATA_DIR": str(tmp), "SECRET_KEY": secrets.token_urlsafe(48),
+    env = {**os.environ, "APP_MODE": "produksi", "DATA_DIR": str(tmp), "AUTH_AKTIF": str(auth_aktif).lower(),
+           "SECRET_KEY": secrets.token_urlsafe(48) if auth_aktif else "",  # tanpa login, SECRET_KEY tidak wajib
            "PEMANASAN_EMBEDDING": "false", "PYTHONIOENCODING": "utf-8"}
+    nama_log = out / ("server_login.log" if auth_aktif else "server_tanpa_login.log")
     server = None
     try:
         judul = siapkan_data(tmp, rapat_id, env)
-        log = open(out / "server.log", "w", encoding="utf-8")
+        log = open(nama_log, "w", encoding="utf-8")
         server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
                                    "--port", str(PORT)], cwd=BACKEND, env=env, stdout=log, stderr=subprocess.STDOUT)
         for _ in range(120):
@@ -81,13 +82,30 @@ def main():
             except httpx.HTTPError:
                 time.sleep(0.5)
         else:
-            raise SystemExit("Server produksi tidak menyala; lihat server.log")
-        jalankan_browser(out, rapat_id, judul)
+            raise SystemExit(f"Server produksi tidak menyala; lihat {nama_log}")
+        if auth_aktif:
+            jalankan_browser(out, rapat_id, judul)
+        else:
+            jalankan_browser_tanpa_login(out, rapat_id, judul)
     finally:
         if server:
             server.terminate()
             server.wait(timeout=20)
         shutil.rmtree(tmp, ignore_errors=True)
+    if not auth_aktif:
+        isi_log = nama_log.read_text(encoding="utf-8")
+        cek("log start: peringatan jelas produksi tanpa login", "AUTH_AKTIF=false (LOGIN MATI)" in isi_log)
+        cek("log: permintaan lewat proxy dicatat sebagai ditolak", "Ditolak (AUTH_AKTIF=false" in isi_log)
+
+
+def main():
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else DATA_ASLI / "uji_e2e_login"  # data/ tidak di-commit
+    out.mkdir(parents=True, exist_ok=True)
+    rapat_id = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+    print("== Mode produksi, AUTH_AKTIF=true ==")
+    jalankan_mode(out, rapat_id, auth_aktif=True)
+    print("\n== Mode produksi, AUTH_AKTIF=false (hanya 127.0.0.1) ==")
+    jalankan_mode(out, rapat_id, auth_aktif=False)
     lulus = sum(ok for _, ok in hasil)
     print(f"\nHASIL: {lulus}/{len(hasil)} cek lulus")
     sys.exit(0 if lulus == len(hasil) else 1)
@@ -190,6 +208,45 @@ def jalankan_browser(out: Path, rapat_id: int, judul: str):
         hp.screenshot(path=out / "03_masuk_hp.png")
 
         cek("tanpa error JavaScript", not galat, "; ".join(galat)[:300])
+        browser.close()
+
+
+def jalankan_browser_tanpa_login(out: Path, rapat_id: int, judul: str):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="msedge", headless=True)
+        ctx = browser.new_context(viewport={"width": 1366, "height": 900})
+        page = ctx.new_page()
+        galat = []
+        page.on("pageerror", lambda e: galat.append(str(e)))
+
+        page.goto(f"{BASE}/rapat/{rapat_id}")
+        expect(page.get_by_role("heading", name="Notulen", exact=True)).to_be_visible(timeout=15000)
+        cek("tanpa login: halaman rapat langsung terbuka tanpa halaman Masuk",
+            page.get_by_role("button", name="Masuk").count() == 0)
+        cek("tanpa login: tombol Keluar disembunyikan", page.get_by_role("button", name="Keluar").count() == 0)
+        cek("tanpa login: tidak ada cookie sesi", "notulen_sesi" not in {c["name"] for c in ctx.cookies()})
+        tombol = page.get_by_title("Putar rekaman dari menit ini")
+        if tombol.count():
+            tombol.first.click()
+            page.wait_for_timeout(1500)
+        info = page.evaluate("(() => { const a = document.querySelector('audio');"
+                             " return {siap: a.readyState, err: a.error && a.error.code}; })()")
+        cek("tanpa login: audio termuat dari 127.0.0.1", info["siap"] >= 1 and info["err"] is None, str(info))
+        page.screenshot(path=out / "04_tanpa_login_rapat.png", full_page=True)
+        page.get_by_role("link", name="Daftar rapat", exact=True).click()
+        expect(page.get_by_role("heading", name="Daftar rapat")).to_be_visible(timeout=15000)
+        try:  # daftar dimuat setelah judul halaman tampil
+            expect(page.get_by_text(judul).first).to_be_visible(timeout=10000)
+            ada = True
+        except AssertionError:
+            ada = False
+        cek("tanpa login: rapat dummy ada di daftar", ada)
+        cek("tanpa login: API dari 127.0.0.1 → 200", page.request.get(f"{BASE}/api/rapat").status == 200)
+        r = page.request.get(f"{BASE}/api/rapat", headers={"X-Forwarded-For": "198.51.100.9"})
+        cek("tanpa login: permintaan lewat proxy/tunnel → 403", r.status == 403, r.text()[:90])
+        r = page.request.get(f"{BASE}/rapat/{rapat_id}", headers={"CF-Connecting-IP": "198.51.100.9"})
+        cek("tanpa login: halaman lewat Cloudflare Tunnel → 403", r.status == 403)
+        cek("tanpa login: tanpa error JavaScript", not galat, "; ".join(galat)[:300])
         browser.close()
 
 

@@ -19,6 +19,9 @@ services:
     # Nilai di bawah menimpa .env (mis. .env laptop yang berisi path Windows)
     environment:
       APP_MODE: produksi
+      # Login selalu wajib di Docker (server). Tanpa login, aplikasi produksi hanya melayani 127.0.0.1
+      # di DALAM container, jadi tidak bisa dibuka sama sekali.
+      AUTH_AKTIF: "true"
       DATA_DIR: /data
       FFMPEG_PATH: /usr/bin/ffmpeg
       WHISPER_DEVICE: cpu

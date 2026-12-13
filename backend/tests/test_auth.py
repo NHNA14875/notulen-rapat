@@ -1,4 +1,5 @@
-"""Login Fase 6b: hash sandi, sesi cookie, semua endpoint data/audio wajib login. Akun dummy."""
+"""Login Fase 6b: hash sandi, sesi cookie, semua endpoint data/audio wajib login (AUTH_AKTIF=true),
+dan login opsional (AUTH_AKTIF=false). Akun dummy."""
 import io
 import re
 from datetime import datetime, timedelta, timezone
@@ -11,6 +12,12 @@ from app import akun, auth, config
 from app.db import Pengguna, Sesi, engine
 from app.main import app
 from tests.bantuan import SANDI_DUMMY, USERNAME_DUMMY, masuk, pastikan_akun
+
+
+@pytest.fixture(autouse=True)
+def login_aktif(monkeypatch):
+    """Test di file ini memeriksa login, jadi AUTH_AKTIF=true (bawaan aplikasi false)."""
+    monkeypatch.setattr(config, "AUTH_AKTIF", True)
 
 
 @pytest.fixture(autouse=True)
@@ -66,7 +73,7 @@ def test_masuk_set_cookie_httponly_lalu_keluar(klien):
     pastikan_akun()
     assert klien.post("/api/auth/masuk", json={"username": USERNAME_DUMMY, "sandi": "salah-sandi"}).status_code == 401
     r = klien.post("/api/auth/masuk", json={"username": " Penguji.Dummy ", "sandi": SANDI_DUMMY})
-    assert r.status_code == 200 and r.json() == {"username": USERNAME_DUMMY}
+    assert r.status_code == 200 and r.json() == {"username": USERNAME_DUMMY, "auth_aktif": True}
     cookie = r.headers["set-cookie"]
     assert cookie.startswith(f"{auth.NAMA_COOKIE}=")
     assert "HttpOnly" in cookie and "samesite=lax" in cookie.lower() and "Path=/" in cookie
@@ -78,7 +85,7 @@ def test_masuk_set_cookie_httponly_lalu_keluar(klien):
         semua = [x.token_hash for x in s.exec(select(Sesi)).all()]
     assert token not in semua and auth._hash_token(token) in semua
 
-    assert klien.get("/api/auth/saya").json() == {"username": USERNAME_DUMMY}
+    assert klien.get("/api/auth/saya").json() == {"username": USERNAME_DUMMY, "auth_aktif": True}
     assert klien.get("/api/rapat").status_code == 200
     assert klien.post("/api/auth/keluar").status_code == 200
     assert klien.get("/api/rapat").status_code == 401
@@ -181,3 +188,29 @@ def test_kunci_dev_dibuat_sekali_di_data_dir(monkeypatch, kunci_bersih):
     auth.kunci_rahasia.cache_clear()
     assert auth.kunci_rahasia() == k1 and len(k1) >= 48
     assert (config.DATA_DIR / ".secret_key").exists()
+
+
+# ---------- Login opsional: AUTH_AKTIF=false ----------
+def test_login_mati_semua_endpoint_terbuka_tanpa_cookie(klien, monkeypatch):
+    monkeypatch.setattr(config, "AUTH_AKTIF", False)
+    for metode, path in _semua_endpoint_api():
+        r = klien.request(metode, path, json={})
+        assert r.status_code != 401, (metode, path, r.text)
+    assert klien.get("/api/rapat").status_code == 200
+
+
+def test_login_mati_frontend_tahu_tanpa_halaman_masuk(klien, monkeypatch):
+    monkeypatch.setattr(config, "AUTH_AKTIF", False)
+    assert klien.get("/api/auth/saya").json() == {"username": None, "auth_aktif": False}
+    assert klien.get("/api/health").json()["auth_aktif"] is False
+    monkeypatch.setattr(config, "AUTH_AKTIF", True)
+    assert klien.get("/api/auth/saya").status_code == 401
+    masuk(klien)
+    assert klien.get("/api/auth/saya").json() == {"username": USERNAME_DUMMY, "auth_aktif": True}
+
+
+def test_bawaan_auth_aktif_false(monkeypatch):
+    monkeypatch.delenv("AUTH_AKTIF", raising=False)
+    assert config._bool("AUTH_AKTIF", False) is False
+    monkeypatch.setenv("AUTH_AKTIF", "true")
+    assert config._bool("AUTH_AKTIF", False) is True

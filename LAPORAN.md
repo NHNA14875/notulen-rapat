@@ -14,6 +14,7 @@
 | 6 | Integrasi dan perapian | SELESAI |
 | + | Tambahan: uji reasoning medium vs low + cek batas Groq (14 Desember) | SELESAI (rekomendasi: tetap `low`) |
 | 6b | Fleksibel untuk di-deploy | SELESAI (STT Groq, login, mode produksi, DEPLOY.md; Docker hanya diperiksa sintaksnya) |
+| + | Tambahan: login opsional (`AUTH_AKTIF`, bawaan `false`) | SELESAI |
 | 7 | Alat pengujian | BELUM |
 | 8 | Laporan akhir teknis | BELUM |
 | 9 | Versi HP (PWA, rekam dari HP, APK) | BELUM (dikerjakan setelah uji akhir dan Fase 8) |
@@ -28,10 +29,8 @@
    - Batas token per menit (8.000) dan permintaan per hari (1.000) sudah dicek dari header pada 14 Desember dan tidak berubah. Batas **token per hari** tidak dikirim lewat header. Sebelum hari uji pertama, buka https://console.groq.com/settings/limits (perlu login) dan pastikan TPD `openai/gpt-oss-120b` masih ±200 ribu. Lalu jalankan `cd backend; .\.venv\Scripts\python.exe -m tests.manual.cek_batas_groq` (±100 token) untuk melihat batas per menit/hari terbaru.
    - Kirim pertanyaan chatbot dengan jeda ±15 detik agar waktu jawaban (RQ2) tidak ikut menunggu batas token per menit.
 2. `.env` memakai `LLM_PROVIDER=groq`. `GEMINI_API_KEY` dan `GEMINI_MODEL` sudah tidak ada, jadi Gemini baru bisa dipakai lagi setelah keduanya diisi ulang. Untuk uji akhir dengan Groq, tidak perlu tindakan.
-3. **Buat akun login** sebelum memakai aplikasi lagi (sekarang semua halaman wajib masuk). Sandi ditanyakan dan tidak tampil:
-   `cd backend; .\.venv\Scripts\python.exe -m app.akun tambah <username>`. Buat juga akun untuk Dhimas dan Yobby bila mereka ikut memakai aplikasi.
-4. **Hanya bila memakai mode produksi** (`run_prod.ps1`, Cloudflare Tunnel, atau Docker): tambahkan `SECRET_KEY` ke `.env` (minimal 32 karakter). Cara membuatnya ada di `DEPLOY.md` bagian 0.2. Untuk `run_dev.ps1` tidak perlu.
-5. **Docker tidak dipasang (keputusan Hanif).** Dockerfile dan docker-compose hanya diperiksa sintaksnya. Saat deploy ke VPS/server, jalankan `docker compose build` di sana dan kabari saya bila ada error.
+3. **Login sekarang opsional dan bawaannya mati** (`AUTH_AKTIF=false`). Untuk uji di laptop tidak perlu tindakan apa pun. Hanya bila aplikasi akan dibuka dari luar laptop (Cloudflare Tunnel, VPS, Docker): isi `AUTH_AKTIF=true` dan `SECRET_KEY` (minimal 32 karakter, cara membuatnya di `DEPLOY.md` bagian 0.2) di `.env`, lalu buat akun dengan `cd backend; .\.venv\Scripts\python.exe -m app.akun tambah <username>`.
+4. **Docker tidak dipasang (keputusan Hanif).** Dockerfile dan docker-compose hanya diperiksa sintaksnya. Saat deploy ke VPS/server, jalankan `docker compose build` di sana dan kabari saya bila ada error.
 
 ---
 
@@ -820,3 +819,58 @@ Keputusan:
 - Gejala: `Datetime values must have timezone information` saat membersihkan sesi kedaluwarsa.
 - Penyebab (pasti): kolom waktu SQLModel versi ini wajib bertimezone.
 - Solusi: perbandingan memakai waktu UTC bertimezone.
+
+## Tambahan — Login opsional (`AUTH_AKTIF`)   Status: SELESAI
+Permintaan Hanif: login dibuat opsional lewat `.env`. `AUTH_AKTIF=false` menjadi bawaan untuk dev dan uji di laptop; `true` mengaktifkan login. Kode login tetap dipertahankan.
+
+Yang dibuat:
+- `AUTH_AKTIF` di `backend/app/config.py` (bawaan `false`).
+  - `false`: `wajib_login` selalu lolos, dan `GET /api/auth/saya` menjawab `{"username": null, "auth_aktif": false}`. Frontend lalu langsung membuka halaman tanpa halaman Masuk, dan nama akun serta tombol **Keluar** disembunyikan. `/api/health` ikut menampilkan `auth_aktif`.
+  - `true`: perilaku Fase 6b tidak berubah.
+- **Pengaman produksi + `AUTH_AKTIF=false`** (`HanyaLokal` di `backend/app/main.py`):
+  - Saat start, log menampilkan peringatan berbingkai: login mati, siapa pun yang bisa membuka aplikasi bisa melihat semua rekaman, dan cara mengaktifkan login.
+  - Hanya permintaan **langsung dari 127.0.0.1 / ::1** yang dilayani. Yang lain mendapat 403 dengan pesan jelas, dan setiap penolakan dicatat di log.
+  - Permintaan dari 127.0.0.1 yang membawa header proxy (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `CF-Connecting-IP`, `CF-Ray`, ...) juga ditolak. Alasannya, Cloudflare Tunnel dan Caddy terhubung ke aplikasi **dari 127.0.0.1**, jadi tanpa cek header itu, tunnel akan membuka aplikasi tanpa login ke internet. Klien yang memalsukan header hanya membuat permintaannya sendiri ditolak.
+  - `SECRET_KEY` tidak diwajibkan bila login mati.
+- `run_prod.ps1` membaca `AUTH_AKTIF`. Bila login mati, skrip menampilkan peringatan dan tidak meminta `SECRET_KEY` atau akun.
+- `docker-compose.yml` selalu mengisi `AUTH_AKTIF=true`. Di dalam container, 127.0.0.1 hanya container itu sendiri, jadi produksi tanpa login di Docker tidak bisa dibuka sama sekali.
+- Skrip uji UI lama (`tests/e2e/masuk.py`, `tests/manual/uji_e2e_browser.py`) melewati login bila server menjawab `auth_aktif: false`.
+- README, DEPLOY.md, `.env.example` diperbarui.
+
+Cara mencoba:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run_dev.ps1       # bawaan: langsung terbuka, tanpa halaman Masuk
+# Login: AUTH_AKTIF=true di .env, buat akun (python -m app.akun tambah <username>), jalankan ulang
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m tests.manual.uji_e2e_login    # browser: produksi dengan dan tanpa login
+```
+
+Hasil uji:
+- **pytest: 165 lulus** (9 baru).
+  - Login mati: semua endpoint `/api` terbuka tanpa cookie; `saya` dan `health` melaporkan `auth_aktif: false`.
+  - Produksi tanpa login: dari 127.0.0.1 terbuka dan peringatan muncul di log. Dari IP lain, halaman, API, audio, aset, dan POST semuanya 403.
+  - Dari 127.0.0.1 dengan header proxy/tunnel (6 variasi): 403.
+  - Deteksi loopback (`127.x`, `::1`, `::ffff:127.0.0.1` diterima; IP LAN, Docker bridge, dan link-local ditolak).
+  - Produksi dengan login dan dev tanpa login tidak dibatasi IP.
+  - Test login Fase 6b menyalakan `AUTH_AKTIF=true` sendiri. `conftest.py` mengunci bawaan `false`, jadi isi `.env` tidak memengaruhi test.
+- **Uji browser `uji_e2e_login.py`: 32/32 lulus**.
+  - 21 cek mode login seperti Fase 6b, lalu 11 cek mode tanpa login.
+  - Tanpa login: halaman rapat langsung terbuka tanpa halaman Masuk, tombol Keluar tidak ada, tidak ada cookie sesi, audio termuat, daftar rapat tampil, dan API dari 127.0.0.1 menjawab 200.
+  - Permintaan dengan `X-Forwarded-For` dan `CF-Connecting-IP` ditolak 403. Log berisi peringatan start dan catatan penolakan. Tidak ada error JavaScript.
+- **`run_prod.ps1` sungguhan** (data sementara, port 8012, tanpa `AUTH_AKTIF` dan `SECRET_KEY`):
+  - Skrip dan log menampilkan peringatan; `health` menjawab `auth_aktif: false`.
+  - `/api/rapat` dari 127.0.0.1 menjawab 200, dengan `X-Forwarded-For` menjawab 403, dan halaman utama tampil.
+  - Log uvicorn menunjukkan uvicorn mengganti alamat klien menjadi IP dari `X-Forwarded-For` (198.51.100.9). Ini membuktikan cek header memang dibutuhkan untuk koneksi lewat proxy di 127.0.0.1.
+- `cek_docker.py`: LULUS. Frontend lint hanya peringatan lama, build berhasil.
+- Pemakaian Groq: **0 token**.
+
+Keputusan:
+- **Pengaman berdasarkan alamat koneksi + header proxy**, bukan konfigurasi host saja. `run_prod.ps1` memang hanya mendengarkan 127.0.0.1, tetapi Cloudflare Tunnel dan Caddy di mesin yang sama tetap bisa meneruskan permintaan dari internet. Cek header proxy menutup celah itu.
+- **Docker selalu `AUTH_AKTIF=true`.** Produksi tanpa login di container tidak berguna (127.0.0.1 hanya container itu sendiri), dan Docker dipakai untuk server yang dibuka ke internet.
+- **`POST /api/auth/masuk` tetap berfungsi walau login mati.** Kode login dipertahankan dan tidak ada tombolnya di frontend, jadi endpoint ini tidak memberi akses tambahan.
+
+### Masalah
+- Gejala: cek "rapat dummy ada di daftar" pada mode tanpa login gagal di percobaan pertama (31/32).
+- Penyebab (pasti): uji memeriksa daftar sebelum daftar selesai dimuat (`is_visible` tidak menunggu), bukan masalah aplikasi.
+- Solusi: uji menunggu sampai 10 detik dengan `expect(...).to_be_visible`. Hasilnya 32/32.

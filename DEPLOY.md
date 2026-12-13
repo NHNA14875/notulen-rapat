@@ -8,9 +8,11 @@ Ada tiga cara menjalankan aplikasi agar bisa dibuka dari luar laptop pengembang:
 | **(b) VPS tanpa GPU + STT Groq** | Server murah yang selalu menyala | Groq `whisper-large-v3-turbo` (cloud) | VPS Linux + Docker, domain, `GROQ_API_KEY` |
 | **(c) Server GPU** | Semua diproses sendiri, tanpa mengirim audio ke pihak lain | Whisper lokal di GPU server | Server Linux + GPU NVIDIA + Docker + NVIDIA Container Toolkit |
 
-Ketiganya memakai **mode produksi**: frontend hasil build dilayani FastAPI di **satu port**, `/docs` dimatikan, cookie sesi `Secure`, dan semua endpoint data dan audio **wajib login**.
+Ketiganya memakai **mode produksi**: frontend hasil build dilayani FastAPI di **satu port**, `/docs` dimatikan, dan cookie sesi `Secure`.
 
-> **Status pengujian.** Cara (a) sudah diuji di laptop pengembang dalam mode produksi (uji browser `tests/manual/uji_e2e_login.py`), tetapi Cloudflare Tunnel-nya sendiri belum dicoba. Cara (b) dan (c) belum pernah dijalankan karena Docker tidak dipasang. File Docker baru diperiksa sintaksnya (lihat LAPORAN Fase 6b).
+> **Login wajib untuk ketiga cara: `AUTH_AKTIF=true`.** Bawaan aplikasi `AUTH_AKTIF=false` (tanpa login) hanya untuk dev dan uji di laptop sendiri. Bila mode produksi dijalankan dengan `AUTH_AKTIF=false`, log menampilkan peringatan dan aplikasi **hanya melayani akses langsung dari 127.0.0.1**. Akses dari jaringan, HP, Cloudflare Tunnel, atau reverse proxy ditolak (403), karena permintaan lewat tunnel/proxy membawa header seperti `X-Forwarded-For` atau `CF-Connecting-IP`. Di Docker, `docker-compose.yml` selalu mengisi `AUTH_AKTIF=true`.
+
+> **Status pengujian.** Cara (a) sudah diuji di laptop pengembang dalam mode produksi, dengan dan tanpa login (uji browser `tests/manual/uji_e2e_login.py`), tetapi Cloudflare Tunnel-nya sendiri belum dicoba. Cara (b) dan (c) belum pernah dijalankan karena Docker tidak dipasang. File Docker baru diperiksa sintaksnya (lihat LAPORAN Fase 6b).
 
 ---
 
@@ -24,6 +26,7 @@ Salin `.env.example` menjadi `.env`, lalu isi minimal:
 LLM_PROVIDER=groq
 GROQ_API_KEY=<key dari https://console.groq.com/keys>
 GROQ_MODEL=openai/gpt-oss-120b
+AUTH_AKTIF=true
 SECRET_KEY=<lihat 0.2>
 LLM_BATAS_TOKEN_HARIAN=150000
 ```
@@ -32,7 +35,7 @@ LLM_BATAS_TOKEN_HARIAN=150000
 
 ### 0.2 Buat `SECRET_KEY`
 
-`SECRET_KEY` dipakai untuk menandatangani token sesi login. Panjangnya **minimal 32 karakter**. Tanpa kunci ini, mode produksi menolak berjalan.
+`SECRET_KEY` dipakai untuk menandatangani token sesi login. Panjangnya **minimal 32 karakter**. Tanpa kunci ini, mode produksi dengan `AUTH_AKTIF=true` menolak berjalan.
 
 ```powershell
 # Windows (laptop)
@@ -62,8 +65,9 @@ Aturan: username 3–32 karakter (huruf kecil, angka, `.` `_` `-`), sandi minima
 
 | Variabel | Bawaan | Keterangan |
 |---|---|---|
-| `APP_MODE` | `dev` | `produksi` = frontend dilayani FastAPI, `/docs` mati, cookie `Secure`, `SECRET_KEY` wajib. `run_prod.ps1` dan Docker sudah mengisinya |
-| `SECRET_KEY` | (dev: dibuat otomatis di `DATA_DIR/.secret_key`) | Wajib di produksi, minimal 32 karakter |
+| `APP_MODE` | `dev` | `produksi` = frontend dilayani FastAPI, `/docs` mati, cookie `Secure`. `run_prod.ps1` dan Docker sudah mengisinya |
+| `AUTH_AKTIF` | `false` | **Isi `true` untuk deploy.** `false` + produksi = hanya 127.0.0.1 yang dilayani. Docker selalu `true` |
+| `SECRET_KEY` | (dev: dibuat otomatis di `DATA_DIR/.secret_key`) | Wajib di produksi bila `AUTH_AKTIF=true`, minimal 32 karakter |
 | `COOKIE_SECURE` | `true` di produksi | Cookie hanya dikirim lewat HTTPS. Jangan dimatikan bila aplikasi dibuka dari internet |
 | `SESI_HARI` | `7` | Lama sesi login (hari) |
 | `CORS_ORIGINS` | kosong | Biarkan kosong untuk mode satu port. Isi (pisahkan dengan koma) hanya bila frontend dilayani dari domain lain |
@@ -87,7 +91,9 @@ powershell -ExecutionPolicy Bypass -File .\run_prod.ps1          # build fronten
 powershell -ExecutionPolicy Bypass -File .\run_prod.ps1 -Build   # setelah frontend diubah
 ```
 
-Skrip ini memeriksa `SECRET_KEY` (nilainya tidak dicetak), mem-build frontend bila perlu, mengingatkan bila belum ada akun, lalu menjalankan aplikasi di **http://127.0.0.1:8000**. Alamat itu bisa langsung dibuka di Chrome/Edge laptop ini untuk mencoba. Browser memperlakukan `127.0.0.1` sebagai alamat aman, jadi cookie `Secure` tetap jalan.
+Pastikan `.env` berisi `AUTH_AKTIF=true` dan `SECRET_KEY`, serta akun sudah dibuat (0.3). Skrip ini memeriksa `SECRET_KEY` bila login aktif (nilainya tidak dicetak), mem-build frontend bila perlu, mengingatkan bila belum ada akun atau bila login mati, lalu menjalankan aplikasi di **http://127.0.0.1:8000**. Alamat itu bisa langsung dibuka di Chrome/Edge laptop ini untuk mencoba. Browser memperlakukan `127.0.0.1` sebagai alamat aman, jadi cookie `Secure` tetap jalan.
+
+Tanpa `AUTH_AKTIF=true`, tunnel di langkah berikutnya akan selalu mendapat 403 (lihat catatan di awal panduan).
 
 Jangan jalankan `run_dev.ps1` dan `run_prod.ps1` bersamaan. Keduanya memakai port 8000 dan database yang sama.
 
@@ -272,7 +278,9 @@ Laptop: `git pull`, lalu `run_prod.ps1 -Build`.
 | Gejala | Penyebab / solusi |
 |---|---|
 | `SECRET_KEY wajib diisi ...` saat start | Isi `SECRET_KEY` (0.2) |
-| `Folder build frontend tidak ditemukan ... npm run build` | Laptop: `run_prod.ps1 -Build`. Docker: build ulang image |
+| 403 `Login tidak aktif (AUTH_AKTIF=false) ...` lewat tunnel/domain | Isi `AUTH_AKTIF=true` + `SECRET_KEY` di `.env`, buat akun, lalu jalankan ulang |
+| Log: `PERINGATAN: APP_MODE=produksi tetapi AUTH_AKTIF=false` | Sama seperti di atas. Bila memang hanya dipakai di laptop itu sendiri, peringatan boleh diabaikan |
+| `APP_MODE=produksi tetapi frontend belum di-build ...` | Laptop: `run_prod.ps1 -Build`. Docker: build ulang image |
 | Selalu kembali ke halaman Masuk | Halaman dibuka lewat `http://` dari alamat selain `127.0.0.1`/`localhost`, sehingga cookie `Secure` tidak dikirim. Buka lewat HTTPS (tunnel/Caddy) |
 | `Username atau sandi salah.` padahal benar | Cek `app.akun daftar`. Setelah 5 kali salah, tunggu 5 menit |
 | Unggahan gagal di tengah jalan (Cloudflare) | File > 100 MB. Ubah ke MP3/M4A |

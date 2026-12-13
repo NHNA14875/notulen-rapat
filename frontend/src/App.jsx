@@ -22,7 +22,8 @@ function TidakDitemukan() {
 const kelasNav = ({ isActive }) => (isActive ? 'font-medium text-slate-900' : 'hover:text-slate-900')
 
 export default function App() {
-  // undefined = sedang memeriksa sesi, null = belum masuk, {username} = sudah masuk
+  // undefined = sedang memeriksa sesi, null = belum masuk, {username, auth_aktif} = boleh masuk.
+  // AUTH_AKTIF=false di server → /auth/saya langsung {username: null, auth_aktif: false}: tanpa halaman Masuk.
   const [pengguna, setPengguna] = useState(undefined)
 
   useEffect(() => {
@@ -59,12 +60,14 @@ export default function App() {
               Tanya semua rapat
             </NavLink>
           </nav>
-          <div className="ml-auto flex items-center gap-3 text-sm text-slate-600">
-            <span title="Akun yang sedang masuk">{pengguna.username}</span>
-            <button type="button" onClick={keluar} className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50">
-              Keluar
-            </button>
-          </div>
+          {pengguna.auth_aktif !== false && (
+            <div className="ml-auto flex items-center gap-3 text-sm text-slate-600">
+              <span title="Akun yang sedang masuk">{pengguna.username}</span>
+              <button type="button" onClick={keluar} className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50">
+                Keluar
+              </button>
+            </div>
+          )}
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-3 py-4 sm:px-4 sm:py-6">

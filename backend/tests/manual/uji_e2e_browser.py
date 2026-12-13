@@ -9,7 +9,7 @@ Playwright TIDAK termasuk dependensi aplikasi; pasang di venv terpisah:
     py -3.11 -m venv %TEMP%\pwvenv
     %TEMP%\pwvenv\Scripts\python.exe -m pip install playwright httpx
 Jalankan aplikasi (run_dev.ps1), lalu (Fase 6b: wajib login, pakai akun dari `python -m app.akun tambah`):
-    $env:E2E_USER="..."; $env:E2E_SANDI="..."
+    $env:E2E_USER="..."; $env:E2E_SANDI="..."   # hanya bila server AUTH_AKTIF=true
     %TEMP%\pwvenv\Scripts\python.exe backend\tests\manual\uji_e2e_browser.py <folder_keluaran> <id_rapat_latihan> dummy,latihan,seluler
 Jangan memakai rapat dari data/uji/ sebagai rapat latihan."""
 import json
@@ -32,13 +32,16 @@ hasil = []
 
 # Fase 6b: semua endpoint data wajib login. Masuk sekali lewat API, lalu cookie sesi dipasang ke browser.
 USER, SANDI = os.environ.get("E2E_USER", ""), os.environ.get("E2E_SANDI", "")
-if not USER or not SANDI:
-    raise SystemExit("Isi E2E_USER dan E2E_SANDI (akun dari: python -m app.akun tambah <username>).")
 KLIEN = httpx.Client(timeout=30)
-KLIEN.post(f"{API}/auth/masuk", json={"username": USER, "sandi": SANDI}).raise_for_status()
+if KLIEN.get(f"{API}/auth/saya").json().get("auth_aktif", True) is not False:  # AUTH_AKTIF=true di server
+    if not USER or not SANDI:
+        raise SystemExit("Isi E2E_USER dan E2E_SANDI (akun dari: python -m app.akun tambah <username>).")
+    KLIEN.post(f"{API}/auth/masuk", json={"username": USER, "sandi": SANDI}).raise_for_status()
 
 
 def masuk_konteks(ctx):
+    if not KLIEN.cookies.get("notulen_sesi"):
+        return  # login tidak aktif
     ctx.add_cookies([{"name": "notulen_sesi", "value": KLIEN.cookies.get("notulen_sesi"), "url": BASE,
                       "httpOnly": True, "sameSite": "Lax"}])
 

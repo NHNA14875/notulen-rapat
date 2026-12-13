@@ -6,6 +6,7 @@ import tempfile
 _tmp = tempfile.mkdtemp(prefix="notulen_test_")
 os.environ["DATA_DIR"] = _tmp
 os.environ["PEMANASAN_EMBEDDING"] = "false"
+os.environ["AUTH_AKTIF"] = "false"  # bawaan; test login menyalakannya sendiri
 
 import pytest  # noqa: E402
 

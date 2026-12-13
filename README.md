@@ -6,7 +6,7 @@ Aplikasi web yang mengubah rekaman rapat menjadi:
 2. **Notulen berbukti**: ringkasan, keputusan, tugas, dan poin penting. Setiap poin disertai kutipan asli dan menit rekaman. Kutipan dicocokkan ke transkrip **oleh kode, bukan oleh LLM**. Poin yang kutipannya tidak ditemukan diberi label **perlu diperiksa**.
 3. **Chatbot tanya jawab** untuk satu rapat atau semua rapat. Setiap jawaban menyebut sumber (judul rapat + menit) yang bisa diklik untuk memutar rekaman. Jika tidak ada di rekaman, jawabannya "tidak ditemukan di rekaman".
 
-Semua halaman dan data wajib login. Panduan deploy (laptop + Cloudflare Tunnel, VPS, server GPU, Docker) ada di [DEPLOY.md](DEPLOY.md). Status pengerjaan, keputusan teknis, dan semua masalah yang terjadi ada di [LAPORAN.md](LAPORAN.md).
+Login (username + sandi) bisa diaktifkan lewat `AUTH_AKTIF=true` dan wajib bila aplikasi dibuka dari luar laptop. Panduan deploy (laptop + Cloudflare Tunnel, VPS, server GPU, Docker) ada di [DEPLOY.md](DEPLOY.md). Status pengerjaan, keputusan teknis, dan semua masalah yang terjadi ada di [LAPORAN.md](LAPORAN.md).
 
 ---
 
@@ -50,6 +50,7 @@ Pengaturan penting lain (semuanya opsional, penjelasan lengkap ada di [.env.exam
 |---|---|---|
 | `LLM_BATAS_TOKEN_HARIAN` | kosong (tanpa batas) | Menolak permintaan LLM **baru** bila pemakaian hari ini sudah mencapai batas. Contoh: `150000` agar kuota gratis Groq tidak habis di tengah uji |
 | `GROQ_REASONING_EFFORT` | `low` | **Final: `low`** (juga untuk chatbot). Uji 14 Desember: `medium` memakai 1,7–8,7× token, sering ditolak batas 8.000 token/menit, dan kategorinya tidak lebih stabil |
+| `AUTH_AKTIF` | `false` | `false` = tanpa login, semua halaman langsung terbuka (dev dan uji di laptop). `true` = username + sandi wajib untuk semua data dan audio. Lihat bagian 4 |
 | `STT_PROVIDER` | `local` | `local` = Whisper di mesin ini. `groq` = Groq `whisper-large-v3-turbo` (audio dikirim ke Groq; untuk server tanpa GPU) |
 | `WHISPER_DEVICE` | `cuda` | `cpu` bila tidak ada GPU NVIDIA |
 | `AMBANG_BUKTI` | `80` | Skor kemiripan minimal (0–100) agar kutipan berstatus *terbukti* |
@@ -57,19 +58,11 @@ Pengaturan penting lain (semuanya opsional, penjelasan lengkap ada di [.env.exam
 
 ## 4. Menjalankan
 
-Buat akun login sekali saja. Sandi ditanyakan dua kali dan tidak tampil di layar:
-
-```powershell
-cd backend; .\.venv\Scripts\python.exe -m app.akun tambah hanif; cd ..
-```
-
-Perintah lain: `ganti-sandi <username>`, `hapus <username>`, `daftar`. Tidak ada halaman pendaftaran; akun hanya dibuat oleh pengelola.
-
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\run_dev.ps1
 ```
 
-Lalu buka **http://localhost:5173** dan masuk dengan akun tadi. Tekan `Ctrl+C` di terminal untuk menghentikan backend dan frontend sekaligus. Dokumentasi API ada di http://127.0.0.1:8000/docs.
+Lalu buka **http://localhost:5173**. Tekan `Ctrl+C` di terminal untuk menghentikan backend dan frontend sekaligus. Dokumentasi API ada di http://127.0.0.1:8000/docs.
 
 Menjalankan secara terpisah, misalnya untuk melihat log masing-masing:
 
@@ -80,15 +73,31 @@ cd backend; .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --
 cd frontend; npm run dev
 ```
 
+### Login (opsional)
+
+Bawaannya `AUTH_AKTIF=false`: tidak ada halaman Masuk dan tombol Keluar disembunyikan. Ini cocok untuk dev dan uji di laptop sendiri. Untuk mengaktifkan login:
+
+1. Isi `AUTH_AKTIF=true` di `.env`, lalu jalankan ulang aplikasi.
+2. Buat akun. Sandi ditanyakan dua kali dan tidak tampil di layar:
+
+   ```powershell
+   cd backend; .\.venv\Scripts\python.exe -m app.akun tambah hanif; cd ..
+   ```
+
+   Perintah lain: `ganti-sandi <username>`, `hapus <username>`, `daftar`. Tidak ada halaman pendaftaran; akun hanya dibuat oleh pengelola.
+
 ### Mode produksi (satu port)
 
-Untuk dibuka dari HP atau orang lain lewat Cloudflare Tunnel. Frontend di-build lalu dilayani FastAPI di **http://127.0.0.1:8000**:
+Frontend di-build lalu dilayani FastAPI di **http://127.0.0.1:8000**:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\run_prod.ps1          # tambahkan -Build setelah frontend diubah
 ```
 
-Mode ini butuh `SECRET_KEY` di `.env` (minimal 32 karakter). Skrip memberi tahu cara membuatnya. Docker (CPU/GPU) dan Cloudflare Tunnel dijelaskan di [DEPLOY.md](DEPLOY.md).
+- **Tanpa login** (`AUTH_AKTIF=false`): aplikasi hanya melayani akses langsung dari laptop ini (127.0.0.1). Akses dari jaringan, HP, atau Cloudflare Tunnel ditolak (403), dan log menampilkan peringatan.
+- **Untuk dibuka dari HP atau orang lain** lewat Cloudflare Tunnel: isi `AUTH_AKTIF=true` dan `SECRET_KEY` (minimal 32 karakter; skrip memberi tahu cara membuatnya), lalu buat akun.
+
+Docker (CPU/GPU, login selalu aktif) dan Cloudflare Tunnel dijelaskan di [DEPLOY.md](DEPLOY.md).
 
 ## 5. Cara memakai
 
@@ -122,7 +131,7 @@ Uji dengan LLM sungguhan pada rekaman dummy atau latihan, tanpa menyimpan ke dat
 .venv\Scripts\python.exe -m tests.manual.uji_llm_nyata --rapat 1 --label coba
 ```
 
-Uji browser mode produksi + login, tanpa memakai kuota LLM (butuh `pip install -r requirements-dev.txt`; memakai Microsoft Edge yang sudah terpasang):
+Uji browser mode produksi dengan dan tanpa login, tanpa memakai kuota LLM (butuh `pip install -r requirements-dev.txt`; memakai Microsoft Edge yang sudah terpasang):
 
 ```powershell
 .venv\Scripts\python.exe -m tests.manual.uji_e2e_login
@@ -141,8 +150,9 @@ Alat uji akhir (A: manual vs B: sistem) ada di folder `eval/` (Fase 7).
 
 | Gejala | Solusi |
 |---|---|
-| Halaman **Masuk** terus muncul / "Username atau sandi salah." | Buat akun dengan `python -m app.akun tambah`. Setelah 5 kali salah sandi, username diblokir 5 menit |
-| `SECRET_KEY wajib diisi ...` (mode produksi) | Lihat [DEPLOY.md](DEPLOY.md) bagian 0.2 |
+| Halaman **Masuk** terus muncul / "Username atau sandi salah." (`AUTH_AKTIF=true`) | Buat akun dengan `python -m app.akun tambah`. Setelah 5 kali salah sandi, username diblokir 5 menit |
+| `SECRET_KEY wajib diisi ...` (mode produksi, `AUTH_AKTIF=true`) | Lihat [DEPLOY.md](DEPLOY.md) bagian 0.2 |
+| 403 "Login tidak aktif (AUTH_AKTIF=false) ..." | Mode produksi tanpa login hanya bisa dibuka dari laptop ini. Untuk akses dari luar, aktifkan login |
 | `ffmpeg tidak ditemukan` | Pasang ffmpeg (bagian 1) atau isi `FFMPEG_PATH` dengan path lengkap `ffmpeg.exe` |
 | Transkripsi gagal di GPU (`CUDA`/`cuDNN`) | Perbarui driver NVIDIA. Pastikan PyTorch dari index cu128. Sementara itu pakai `WHISPER_DEVICE=cpu` |
 | "Batas token Groq per menit tercapai" di log | Normal untuk rapat panjang. Sistem menunggu beberapa detik lalu mencoba lagi otomatis |

@@ -1,9 +1,12 @@
-"""Mode produksi Fase 6b: frontend hasil build dilayani FastAPI di satu port. Frontend dummy."""
+"""Mode produksi Fase 6b: frontend hasil build dilayani FastAPI di satu port, dan pengaman
+produksi + AUTH_AKTIF=false (hanya 127.0.0.1). Frontend dummy."""
+import logging
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app import auth, config
-from app.main import buat_app
+from app.main import PESAN_HANYA_LOKAL, buat_app, dari_loopback
 from tests.bantuan import SANDI_DUMMY, USERNAME_DUMMY, pastikan_akun
 
 
@@ -25,6 +28,7 @@ def produksi(monkeypatch, dist):
     monkeypatch.setattr(config, "SECRET_KEY", "kunci-dummy-produksi-" + "x" * 32)
     monkeypatch.setattr(config, "COOKIE_SECURE", True)
     monkeypatch.setattr(config, "CORS_ORIGINS", [])
+    monkeypatch.setattr(config, "AUTH_AKTIF", True)
     auth.kunci_rahasia.cache_clear()
     auth.reset_pembatas()
     yield
@@ -99,3 +103,59 @@ def test_cors_hanya_untuk_origin_yang_diizinkan(produksi, monkeypatch):
         asing = c.options("/api/rapat", headers={"Origin": "https://jahat.dummy",
                                                   "Access-Control-Request-Method": "GET"})
         assert "access-control-allow-origin" not in asing.headers
+
+
+# ---------- Produksi + AUTH_AKTIF=false: hanya 127.0.0.1 ----------
+@pytest.fixture
+def produksi_tanpa_login(produksi, monkeypatch):
+    monkeypatch.setattr(config, "AUTH_AKTIF", False)
+    monkeypatch.setattr(config, "SECRET_KEY", "")  # tidak dibutuhkan bila login mati
+    auth.kunci_rahasia.cache_clear()
+
+
+def test_produksi_tanpa_login_terbuka_dari_127_0_0_1_dan_ada_peringatan(produksi_tanpa_login, caplog):
+    with caplog.at_level(logging.WARNING, logger="app.main"):
+        with _klien(client=("127.0.0.1", 50123)) as c:
+            assert "dummy index" in c.get("/rapat/3").text
+            assert c.get("/api/rapat").status_code == 200
+            assert c.get("/api/auth/saya").json() == {"username": None, "auth_aktif": False}
+    peringatan = " ".join(r.getMessage() for r in caplog.records)
+    assert "AUTH_AKTIF=false (LOGIN MATI)" in peringatan and "127.0.0.1" in peringatan
+
+
+def test_produksi_tanpa_login_menolak_akses_dari_luar(produksi_tanpa_login):
+    with _klien(client=("203.0.113.7", 40000)) as c:  # IP dokumentasi (dummy)
+        for path in ("/", "/rapat/3", "/api/rapat", "/api/rapat/1/audio", "/api/health", "/assets/app-abc123.js"):
+            r = c.get(path)
+            assert r.status_code == 403, path
+            assert r.json()["detail"] == PESAN_HANYA_LOKAL
+        assert c.post("/api/rapat", json={}).status_code == 403
+
+
+def test_produksi_tanpa_login_menolak_lewat_proxy_atau_tunnel(produksi_tanpa_login):
+    """Cloudflare Tunnel / Caddy terhubung dari 127.0.0.1, tetapi menambahkan header proxy."""
+    with _klien(client=("127.0.0.1", 50124)) as c:
+        for header in ({"X-Forwarded-For": "198.51.100.9"}, {"CF-Connecting-IP": "198.51.100.9"},
+                       {"Cf-Ray": "abc-SIN"}, {"Forwarded": "for=198.51.100.9"}, {"X-Real-IP": "198.51.100.9"},
+                       {"X-Forwarded-For": "127.0.0.1"}):
+            assert c.get("/api/rapat", headers=header).status_code == 403, header
+
+
+def test_alamat_loopback():
+    for host in ("127.0.0.1", "127.0.0.2", "::1", "::ffff:127.0.0.1"):
+        assert dari_loopback(host), host
+    for host in ("", "testclient", "192.168.1.5", "10.0.0.1", "172.17.0.1", "::ffff:192.168.1.5", "fe80::1"):
+        assert not dari_loopback(host), host
+
+
+def test_produksi_dengan_login_tidak_dibatasi_ip(produksi):
+    with _klien(client=("203.0.113.7", 40000)) as c:
+        assert c.get("/api/rapat").status_code == 401  # wajib login, bukan 403
+        assert "dummy index" in c.get("/").text
+
+
+def test_dev_tanpa_login_tidak_dibatasi_ip(monkeypatch):
+    monkeypatch.setattr(config, "PRODUKSI", False)
+    monkeypatch.setattr(config, "AUTH_AKTIF", False)
+    with TestClient(buat_app(), client=("192.168.1.20", 40000)) as c:
+        assert c.get("/api/rapat").status_code == 200

@@ -8,6 +8,8 @@
 - `wajib_login` dipasang di semua router data dan audio; tests/test_auth.py memeriksa bahwa SEMUA
   endpoint /api selain daftar publik di bawah menolak permintaan tanpa login.
 - Akun dibuat lewat CLI: `python -m app.akun tambah <username>` (tidak ada pendaftaran lewat web).
+- Login opsional: AUTH_AKTIF=false (bawaan, dev/uji di laptop) membuat `wajib_login` selalu lolos. Kode login
+  tetap utuh; di produksi + AUTH_AKTIF=false hanya akses langsung dari 127.0.0.1 yang dilayani (main.HanyaLokal).
 """
 import base64
 import hashlib
@@ -150,8 +152,11 @@ def pengguna_dari_token(token: Optional[str]) -> Optional[Pengguna]:
         return p if p is not None and p.aktif else None
 
 
-def wajib_login(request: Request) -> Pengguna:
-    """Dependency untuk semua endpoint data dan audio."""
+def wajib_login(request: Request) -> Optional[Pengguna]:
+    """Dependency untuk semua endpoint data dan audio. AUTH_AKTIF=false → selalu lolos (pengguna None)."""
+    if not config.AUTH_AKTIF:
+        request.state.pengguna = None
+        return None
     p = pengguna_dari_token(request.cookies.get(NAMA_COOKIE))
     if p is None:
         raise HTTPException(401, "Silakan masuk terlebih dahulu.")
@@ -216,7 +221,7 @@ def masuk(data: Masuk, response: Response):
             raise HTTPException(401, "Username atau sandi salah.")
         token = buat_sesi(s, p)
         _pasang_cookie(response, token)
-        return {"username": p.username}
+        return {"username": p.username, "auth_aktif": True}
 
 
 @router.post("/keluar")
@@ -232,10 +237,12 @@ def keluar(request: Request, response: Response):
 
 @router.get("/saya")
 def saya(request: Request):
+    if not config.AUTH_AKTIF:
+        return {"username": None, "auth_aktif": False}  # frontend: tanpa halaman Masuk dan tombol Keluar
     p = pengguna_dari_token(request.cookies.get(NAMA_COOKIE))
     if p is None:
         raise HTTPException(401, "Belum masuk.")
-    return {"username": p.username}
+    return {"username": p.username, "auth_aktif": True}
 
 
 def jumlah_pengguna() -> int:
