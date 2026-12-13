@@ -118,6 +118,7 @@ Waktu proses sistem, waktu koreksi notulis (dari halaman dibuka sampai **Setujui
 ### Kuota LLM
 
 - Kartu **Pemakaian LLM hari ini** di halaman daftar rapat menampilkan token dan permintaan hari ini, terhadap batas aplikasi `LLM_BATAS_TOKEN_HARIAN`, dengan batas Groq per hari sebagai keterangan. Bilah dan lencananya kuning mulai 80% dan merah di 100%. Rinciannya tersedia di `GET /api/penggunaan-llm`. Catatannya disimpan di `data/penggunaan_llm.jsonl`. File itu hanya berisi angka, tanpa isi rapat.
+- Hari pemakaian berganti pukul 00.00 WIB (Asia/Jakarta), tidak bergantung pada zona waktu server.
 - Kira-kira pemakaian dengan Groq `openai/gpt-oss-120b` (penalaran `low`): notulen rapat 15 menit ±10.000 token, notulen rapat pendek ±3.000 token, satu pertanyaan chatbot ±1.500–2.500 token.
 - Jika kuota habis atau batas tercapai, notulen berstatus **Gagal** dengan pesan yang jelas. Transkrip tetap tersimpan, jadi klik **Proses ulang** setelah kuota pulih tanpa perlu transkripsi ulang.
 
@@ -126,6 +127,8 @@ Waktu proses sistem, waktu koreksi notulis (dari halaman dibuka sampai **Setujui
 ```powershell
 cd backend
 .venv\Scripts\python.exe -m pytest -q        # unit test; memakai LLM & embedding palsu (dummy), tanpa kuota API
+cd ..\frontend
+npm test                                     # test tanggal/jam frontend (Node, tanpa browser)
 ```
 
 Uji dengan LLM sungguhan pada rekaman dummy atau latihan, tanpa menyimpan ke database (memakai kuota):
@@ -140,7 +143,7 @@ Uji browser mode produksi dengan dan tanpa login, tanpa memakai kuota LLM (butuh
 .venv\Scripts\python.exe -m tests.manual.uji_e2e_login
 ```
 
-Tangkapan layar semua halaman (desktop 1366 px dan HP 390 px) dari salinan rapat dummy, tanpa kuota LLM, sekaligus memeriksa tidak ada geser horizontal. Butuh `npm run build` dulu. Hasilnya di `data\screenshot-ui\`:
+Tangkapan layar semua halaman (desktop 1366 px dan HP 390 px) dari salinan rapat dummy, tanpa kuota LLM, sekaligus memeriksa tidak ada geser horizontal serta tanggal dan jam dalam WIB (juga dari browser berzona lain). Butuh `npm run build` dulu. Hasilnya di `data\screenshot-ui\`:
 
 ```powershell
 .venv\Scripts\python.exe -m tests.manual.tangkap_layar_ui

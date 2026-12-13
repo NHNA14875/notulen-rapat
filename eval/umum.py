@@ -7,12 +7,15 @@ import csv
 import io
 import os
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 ROOT = Path(__file__).resolve().parents[1]
 EVAL_DIR = Path(os.getenv("EVAL_DIR", "") or ROOT / "data" / "eval")  # kerja tim (pribadi)
 UJI_DIR = ROOT / "data" / "uji"  # rekaman uji akhir. JANGAN dipakai untuk memperbaiki prompt
 TEMPLATE_DIR = Path(__file__).resolve().parent / "template"
+ZONA_WAKTU = "Asia/Jakarta"  # sama dengan aplikasi (backend/app/waktu.py)
 
 JENIS_RAPAT = ("organisasi", "kampus", "publik", "lainnya")  # sama dengan aplikasi
 JENIS_KUNCI = ("keputusan", "tugas", "tenggat")
@@ -175,3 +178,12 @@ def daftar_id(nilai: str) -> list[str]:
 
 def persen(a: int, b: int) -> float | None:
     return round(100.0 * a / b, 1) if b else None
+
+
+def sekarang_wib() -> datetime:
+    """Jam sekarang menurut Asia/Jakarta, sama dengan aplikasi; tidak mengikuti zona waktu komputer."""
+    try:
+        zona = ZoneInfo(ZONA_WAKTU)
+    except ZoneInfoNotFoundError:  # Windows tanpa paket tzdata; Asia/Jakarta tetap UTC+7
+        zona = timezone(timedelta(hours=7), "WIB")
+    return datetime.now(zona)

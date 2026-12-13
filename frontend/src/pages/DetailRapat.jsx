@@ -14,13 +14,14 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { api, formatDurasi, formatMenit, formatTanggal, LABEL_JENIS } from '../api.js'
+import { api, formatDurasi, formatMenit, LABEL_JENIS } from '../api.js'
 import ChatPanel from '../components/ChatPanel.jsx'
 import { Kartu, KeadaanKosong, Kerangka, KotakPesan, Memuat, Tombol } from '../components/Dasar.jsx'
 import NotulenPanel from '../components/NotulenPanel.jsx'
 import { LencanaStatus, ProgresRapat } from '../components/StatusRapat.jsx'
 import { useJudulHalaman } from '../hooks/useJudulHalaman.js'
 import { useToast } from '../ui.js'
+import { formatTanggal } from '../waktu.js'
 
 const kunciSegmen = (s) => s.urutan ?? s.id
 

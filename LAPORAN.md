@@ -18,6 +18,7 @@
 | 7 | Alat pengujian | SELESAI (alat dan panduan; data uji dan penilaian menunggu tim) |
 | + | Tambahan: redesain UI (palet PPT, nama tampilan "Notulen Berbukti") | SELESAI (murni tampilan; semua uji lama lulus) |
 | + | Tambahan: perbaikan redesain UI (Masuk, panel menempel, tab HP, kartu pemakaian LLM) | SELESAI (tanpa kuota Groq; semua uji lulus) |
+| + | Tambahan: tanggal dan jam selalu WIB (formulir unggah, ekspor, batas harian) | SELESAI (tanpa kuota Groq; semua uji lulus) |
 | 8 | Laporan akhir teknis | BELUM |
 | 9 | Versi HP (PWA, rekam dari HP, APK) | BELUM (dikerjakan setelah uji akhir dan Fase 8) |
 
@@ -602,7 +603,7 @@ Keputusan:
   - Jika ingin mencoba: `GROQ_REASONING_EFFORT=medium` di `.env`. Seluruh uji akhir tetap harus memakai satu pengaturan yang sama.
   - **Sudah diuji 14 Desember** (bagian "Tambahan — Uji reasoning medium vs low"): medium tidak disarankan. `low` dipakai untuk uji akhir.
 - **Prompt dikunci di v4** untuk menghemat kuota. Variasi antar-run lebih besar daripada perbaikan prompt yang tersisa, jadi iterasi tambahan dengan satu rekaman latihan tidak lagi informatif.
-- **Batas harian aplikasi bersifat lunak**: permintaan yang sudah berjalan diselesaikan, jadi totalnya bisa sedikit melewati batas, paling banyak sebesar satu notulen. Hari kalender memakai jam lokal laptop. Kuota Groq sendiri (200.000 token/hari) pulih bertahap, bukan tengah malam.
+- **Batas harian aplikasi bersifat lunak**: permintaan yang sudah berjalan diselesaikan, jadi totalnya bisa sedikit melewati batas, paling banyak sebesar satu notulen. Hari kalender memakai WIB (Asia/Jakarta); sebelum perbaikan zona waktu 14 Desember, jam lokal laptop. Kuota Groq sendiri (200.000 token/hari) pulih bertahap, bukan tengah malam.
 
 ### Masalah
 - Gejala: notulen latihan awal berisi 27 poin yang semuanya "poin penting", tanpa keputusan/tugas, dengan ±7 poin basa-basi dan penutup rapat.
@@ -1127,7 +1128,7 @@ Keputusan:
    - Langkah "dummy" dan "latihan" di `uji_e2e_browser.py` memakai LLM, jadi tidak dijalankan; selektornya saja yang disesuaikan.
    - Langkah "seluler" juga tidak dijalankan. Skrip itu terpaku ke port 5173/8000 yang sedang dipakai server dev dengan data asli, dan membuka halaman notulen di sana akan mencatat waktu buka pada rapat latihan.
    - Penggantinya: `tangkap_layar_ui.py` memeriksa lebar 390 px di semua halaman dan klik menit di HP pada salinan dummy.
-6. **Temuan di luar cakupan (tidak diubah):** tanggal bawaan formulir unggah memakai tanggal UTC (`toISOString`). Akibatnya, antara pukul 00.00 dan 07.00 WIB, yang terisi adalah tanggal kemarin; di tangkapan layar tertulis 13/12/2026 padahal sudah 14 Desember. Ini perilaku lama. Saya tidak mengubahnya karena prompt redesain melarang perubahan fungsi. Perbaikannya satu baris (memakai tanggal lokal), bila Hanif setuju.
+6. **Temuan di luar cakupan (tidak diubah):** tanggal bawaan formulir unggah memakai tanggal UTC (`toISOString`). Akibatnya, antara pukul 00.00 dan 07.00 WIB, yang terisi adalah tanggal kemarin; di tangkapan layar tertulis 13/12/2026 padahal sudah 14 Desember. Ini perilaku lama. Saya tidak mengubahnya karena prompt redesain melarang perubahan fungsi. Perbaikannya satu baris (memakai tanggal lokal), bila Hanif setuju. **Sudah diperbaiki**, lihat "Tambahan — Tanggal dan jam selalu WIB".
 
 ## Tambahan — Perbaikan redesain UI   Status: SELESAI
 Empat perbaikan atas permintaan Hanif setelah redesain. Satu-satunya tambahan di backend adalah keterangan batas Groq di `/api/penggunaan-llm`. Alur, API lama, dan pencatatan waktu RQ2 tidak berubah. Kuota Groq yang terpakai: **0 token**.
@@ -1206,4 +1207,83 @@ Keputusan:
    - Dua run berikutnya lulus 78/78 tanpa perubahan.
    - Solusi: skrip menunggu tombol "Setujui" atau "Edit lagi" terlihat dulu. Run setelah perbaikan: 78/78.
 2. Langkah "seluler" di `tests/manual/uji_e2e_browser.py` sudah disesuaikan (klik tab Transkrip sebelum memeriksa sorotan), tetapi **tidak dijalankan**, dengan alasan yang sama seperti di bagian redesain: skrip itu memakai port 5173/8000 yang sedang dipakai server dev dengan data asli. Penggantinya adalah adegan `tab_hp` dan `rapat_menit` di `tangkap_layar_ui.py` pada salinan dummy.
-3. Masih terbuka dari redesain (tidak diubah): tanggal bawaan formulir unggah memakai tanggal UTC (lihat Masalah 6 di bagian redesain). Di foto `01_daftar` masih tertulis 13/12/2026.
+3. Masih terbuka dari redesain (tidak diubah): tanggal bawaan formulir unggah memakai tanggal UTC (lihat Masalah 6 di bagian redesain). Di foto `01_daftar` masih tertulis 13/12/2026. **Sudah diperbaiki** di bagian berikutnya.
+
+## Tambahan — Tanggal dan jam selalu WIB   Status: SELESAI
+Permintaan Hanif: tanggal bawaan formulir unggah memakai tanggal lokal Asia/Jakarta, bukan UTC (`toISOString`). Tempat lain yang menampilkan atau menyimpan tanggal juga diperiksa, dan test ditambahkan. Kuota Groq yang terpakai: **0 token**.
+
+Penyebab: `new Date().toISOString().slice(0, 10)` menghasilkan tanggal UTC, jadi antara pukul 00.00 dan 06.59 WIB yang terisi adalah tanggal kemarin. Perbaikan diuji tepat di rentang itu, pukul 05.30–05.45 WIB tanggal 14 Desember, saat tanggal UTC masih 13 Desember.
+
+Semua tempat yang diperiksa:
+
+| Tempat | Sebelum | Sesudah |
+|---|---|---|
+| Formulir unggah (tanggal bawaan) | tanggal UTC, jadi kemarin pukul 00.00–06.59 WIB | tanggal WIB |
+| `POST /api/rapat` tanpa tanggal (mis. lewat skrip) | `date.today()` mengikuti jam server; salah di Docker/VPS yang memakai UTC | tanggal WIB |
+| `POST /api/rapat` dengan tanggal | disimpan apa adanya, format apa pun | wajib `YYYY-MM-DD` yang ada di kalender, selain itu 400 dengan pesan jelas; kosong = hari ini (WIB) |
+| Batas token harian dan kartu pemakaian LLM | hari berganti menurut jam server | hari berganti pukul 00.00 WIB |
+| Jam "Disetujui notulis" di DOCX/PDF | zona waktu server | WIB, dengan akhiran "WIB" |
+| Jam "Disetujui pada" di halaman rapat | zona perangkat browser | WIB, mis. "14 Desember 2026 pukul 05.41 WIB" |
+| Tanggal rapat di daftar, halaman rapat, dan ekspor | sudah benar di laptop ini | dibentuk dan dicetak di UTC, jadi tidak bisa bergeser sehari di zona perangkat mana pun |
+| Cap waktu `eval/HASIL.md` (`hitung_metrik.py`) | zona komputer yang menjalankan | WIB |
+| `GET /api/penggunaan-llm?tanggal=` | tidak diperiksa | wajib `YYYY-MM-DD`, selain itu 400 |
+
+Catatan pemakaian token lama di `data/penggunaan_llm.jsonl` sudah tercatat dalam WIB, karena laptop ini memakai WIB, jadi tidak ada hari yang bergeser.
+
+Sengaja tidak diubah, karena sudah benar:
+- Waktu kejadian di database (`dibuat_pada`, `disetujui_pada`, sesi login, waktu proses) tetap disimpan dalam UTC. Durasi RQ2 dihitung dari selisih dua waktu UTC, jadi tidak terpengaruh.
+- `dibuat_pada` dan `selesai_pada` di `GET /api/rapat` dikirim tanpa zona (artinya UTC). Keduanya tidak ditampilkan di UI dan tidak dibaca alat uji. Bila kelak ditampilkan, `formatWaktu` sudah menganggap waktu tanpa zona sebagai UTC.
+- Cap waktu di `eval/jalankan_sistem.py` dan `eval/lembar_penilaian.py` memakai UTC dengan offset `+00:00`. Keduanya hanya metadata untuk mesin.
+- Tanggal di prompt LLM dan di nama file ekspor adalah tanggal rapat yang diisi notulis.
+
+Yang dibuat:
+- `backend/app/waktu.py` berisi `NAMA_ZONA = "Asia/Jakarta"`, `hari_ini()`, `sekarang()`, `ke_lokal()` (waktu tanpa zona dianggap UTC), dan `tanggal_valid()`. Bila data zona tidak ada, dipakai cadangan UTC+7 (Asia/Jakarta tidak memakai jam musim panas sejak 1964).
+- `frontend/src/waktu.js` berisi `ZONA_WAKTU`, `tanggalHariIni()`, `formatTanggal()`, dan `formatWaktu()`. Dua fungsi terakhir dipindah dari `api.js`.
+- Paket `tzdata` ditambahkan ke `backend/requirements.txt`. Windows dan image Docker slim tidak membawa data zona sendiri. Paket ini sudah terpasang di venv laptop ini.
+- `GET /api/health` sekarang menyebut `zona_waktu`.
+- `eval/umum.py` mendapat fungsi `sekarang_wib()`.
+
+Cara mencoba:
+- Tidak ada yang perlu diubah di `.env`. Jalankan aplikasi seperti biasa.
+- Buka daftar rapat antara pukul 00.00 dan 07.00 WIB. Tanggal di formulir unggah harus tanggal hari itu.
+- Test: `cd backend; .\.venv\Scripts\python.exe -m pytest -q`, lalu `cd ..\frontend; npm test`.
+
+Hasil uji (semua tanpa kuota Groq):
+
+| Uji | Hasil |
+|---|---|
+| `pytest` backend | **209 passed**: 181 lama, 27 baru di `test_waktu.py`, dan 1 baru di `test_eval.py`. `test_koreksi.py` sekarang juga memeriksa bahwa jam "Disetujui notulis" di DOCX dan PDF sama dengan waktu persetujuan dalam WIB |
+| `npm test` frontend (baru, `node --test` bawaan Node) | **33/33**, diuji dengan zona perangkat Asia/Jakarta, UTC, America/Los_Angeles, Pacific/Kiritimati (UTC+14), dan Asia/Makassar |
+| `tangkap_layar_ui` | **87/87** (78 cek lama + 9 cek tanggal dan jam) |
+| `uji_e2e_login` / `uji_ui_notulen` / `uji_ui_chat --tiruan` | **32/32**, **12/12**, **8/8** |
+| `npm run lint` / `npm run build` | lulus; hanya peringatan lama `set-state-in-effect` (sekarang baris 114 karena ada satu import baru) |
+
+Rincian cek tanggal dan jam di `tangkap_layar_ui`:
+- **Browser berzona WIB, pukul 05.41:** tanggal bawaan 2026-12-14, sedangkan tanggal UTC 2026-12-13.
+- **Browser berzona `America/Los_Angeles`:** tanggal perangkat dan tanggal UTC sama-sama 2026-12-13, tetapi formulir tetap terisi 2026-12-14. Tanggal rapat tetap "12 Desember 2026", dan jam disetujui tetap "05.41 WIB".
+- **Foto `01_daftar`:** sekarang tertulis 14/12/2026 (sebelumnya 13/12/2026).
+
+Uji mutasi: kode lama dipasang kembali satu per satu, dan setiap kali test-nya gagal.
+
+| Kode lama yang dipasang kembali | Test yang gagal |
+|---|---|
+| `toISOString` di formulir | 15 test frontend |
+| jam "Disetujui pada" mengikuti zona perangkat | 4 test frontend |
+| tanggal rapat mengikuti zona perangkat | 1 test frontend |
+| `date.today()` di endpoint unggah | 3 test backend |
+| jam server di kuota | 1 test backend |
+| jam server di ekspor | 1 test backend |
+
+Keputusan:
+- **Zona dikunci ke Asia/Jakarta di kode, tidak lewat `.env`.** Frontend dan backend harus memakai zona yang sama, sedangkan frontend tidak membaca `.env` saat berjalan. Untuk mengganti zona, ubah dua konstanta; `test_zona_frontend_sama_dengan_backend` memastikan keduanya tetap sama.
+- **Selalu WIB, bukan zona perangkat.** Jam di halaman dan di DOCX/PDF jadi selalu sama dan tidak berubah walaupun laptop atau HP penguji diatur ke zona lain. Label "WIB" ditulis supaya pengguna di WITA/WIT tidak keliru membaca jamnya.
+- **Tanggal selain `YYYY-MM-DD` ditolak (400).** Frontend selalu mengirim format ini dari `<input type="date">`, dan `eval/isian.py` sudah memeriksa format yang sama sebelum mengunggah, jadi tidak ada alur yang berubah.
+- **Test frontend memakai `node --test` bawaan Node 24**, tanpa dependensi baru.
+
+### Masalah
+1. Test frontend versi pertama tidak menangkap mutasi "jam mengikuti zona perangkat"
+   - Penyebab (pasti): formatter `Intl` mengunci zona perangkat saat modul dimuat, jadi mengganti `TZ` sesudahnya tidak berpengaruh.
+   - Solusi: modul dimuat ulang di setiap zona, seperti membuka aplikasi di perangkat itu. Ditambah satu cek bahwa zona perangkat memang berganti.
+2. Test backend versi pertama membekukan jam di 14 Desember 05.30 WIB, yang kebetulan sama dengan tanggal WIB hari ini. Akibatnya, kode lama `date.today()` bisa lolos.
+   - Solusi: jam dibekukan di 1 Maret 2030 05.30 WIB. Tanggal ini jauh dari hari ini, dan sekaligus menguji pergantian bulan.
+3. Langkah "seluler" di `uji_e2e_browser.py` tetap tidak dijalankan, dengan alasan yang sama seperti di bagian sebelumnya (port 5173/8000 dipakai server dev dengan data asli). Pemeriksaan tanggal dan jam sudah tercakup di `tangkap_layar_ui.py` pada salinan dummy.

@@ -8,6 +8,8 @@ r"""Tangkapan layar UI (redesain) untuk setiap halaman di desktop 1366 px dan HP
   sumber), pemakaian token (angka tiruan, penyedia ditulis "angka tiruan"), halaman Masuk, dan daftar kosong.
 - Setiap tangkapan juga diperiksa: tidak ada geser horizontal (scrollWidth <= lebar layar) dan tidak ada
   error JavaScript.
+- Tanggal dan jam diperiksa terhadap WIB (Asia/Jakarta), juga dari browser yang zona waktunya diatur ke
+  America/Los_Angeles: tanggal bawaan formulir unggah, tanggal rapat, dan jam "Disetujui pada".
 
     cd backend
     .\.venv\Scripts\python.exe -m tests.manual.tangkap_layar_ui [folder_keluaran (bawaan data/screenshot-ui)] [id_rapat_dummy]
@@ -29,6 +31,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 from playwright.sync_api import expect, sync_playwright
 
+from app import ekspor, waktu
 from tests.e2e.uji_ui_chat import REKAMAN
 
 BACKEND = Path(__file__).resolve().parents[2]
@@ -47,7 +50,7 @@ def cek(nama, ok, info=""):
 # ---------- Data & server ----------
 def salin_rapat_dummy(tmp: Path, rapat_id: int, env: dict) -> dict:
     asli = sqlite3.connect(DATA_ASLI / "notulen.db")
-    judul, wav, mp3 = asli.execute("select judul, path_wav, path_audio_asli from rapat where id=?",
+    judul, tanggal, wav, mp3 = asli.execute("select judul, tanggal, path_wav, path_audio_asli from rapat where id=?",
                                    (rapat_id,)).fetchone()
     status_notulen = asli.execute("select status from notulen where rapat_id=?", (rapat_id,)).fetchone()
     asli.close()
@@ -67,7 +70,7 @@ def salin_rapat_dummy(tmp: Path, rapat_id: int, env: dict) -> dict:
     (tmp / "audio").mkdir(exist_ok=True)
     for nama in (wav, mp3):
         shutil.copy(DATA_ASLI / "audio" / nama, tmp / "audio" / nama)
-    return {"judul": judul, "wav": tmp / "audio" / wav, "status_notulen_asli": status_notulen}
+    return {"judul": judul, "tanggal": tanggal, "wav": tmp / "audio" / wav, "status_notulen_asli": status_notulen}
 
 
 @contextmanager
@@ -301,6 +304,33 @@ def jalankan(out: Path, rid: int, info: dict):
             page.goto(f"{BASE}/rapat/{rid}")
             expect(page.get_by_role("heading", name=info["judul"])).to_be_visible(timeout=15000)
 
+        TANGGAL_PERANGKAT = """() => { const d = new Date(), dua = (x) => String(x).padStart(2, '0');
+            return `perangkat ${d.getFullYear()}-${dua(d.getMonth() + 1)}-${dua(d.getDate())}`
+              + ` (${Intl.DateTimeFormat().resolvedOptions().timeZone}), UTC ${d.toISOString().slice(0, 10)}`; }"""
+
+        def cek_tanggal_bawaan(page, t, label):
+            t.atur()
+            page.goto(f"{BASE}/")
+            masukan = page.locator('input[type="date"]')
+            expect(masukan).to_be_visible(timeout=15000)
+            nilai, harap = masukan.input_value(), waktu.hari_ini()
+            cek(f"{label}: tanggal bawaan formulir unggah = tanggal WIB hari ini", nilai == harap,
+                f"terisi {nilai}, WIB {harap}; {page.evaluate(TANGGAL_PERANGKAT)}")
+
+        def cek_tanggal_rapat(page, label):
+            harap = ekspor.format_tanggal(info["tanggal"])
+            meta = page.locator("main").get_by_text(harap, exact=True)
+            cek(f"{label}: tanggal rapat tampil apa adanya ({harap})", meta.count() >= 1)
+
+        def cek_jam_disetujui(page, label):
+            teks = notulen(page).get_by_text(re.compile(r"Disetujui pada")).first.inner_text()
+            m = re.search(r"pada (\d{1,2} \w+ \d{4}) pukul (\d{2})\.(\d{2}) WIB", teks)
+            kini = waktu.sekarang()
+            selisih = None if not m else abs((int(m[2]) * 60 + int(m[3])) - (kini.hour * 60 + kini.minute)) % 1440
+            cek(f"{label}: jam disetujui tampil dalam WIB",
+                bool(m) and m[1] == ekspor.format_tanggal(kini.date().isoformat()) and min(selisih, 1440 - selisih) <= 3,
+                f"'{teks[:60]}', WIB sekarang {kini:%d-%m %H.%M}")
+
         langkah = []
 
         def adegan(f):
@@ -314,6 +344,10 @@ def jalankan(out: Path, rid: int, info: dict):
             expect(page.get_by_text(info["judul"]).first).to_be_visible(timeout=15000)
             expect(page.get_by_text("Pemakaian LLM hari ini")).to_be_visible()
             foto("01_daftar", page, u)
+
+        @adegan
+        def tanggal_bawaan(page, t, u):
+            cek_tanggal_bawaan(page, t, f"{u} (zona perangkat WIB)")
 
         @adegan
         def pemakaian(page, t, u):
@@ -480,6 +514,8 @@ def jalankan(out: Path, rid: int, info: dict):
             panel.get_by_role("button", name="Setujui").click()
             expect(panel.get_by_text("Disetujui", exact=True)).to_be_visible(timeout=15000)
             expect(page.get_by_role("status").filter(has_text="Notulen disetujui")).to_be_visible()
+            cek_jam_disetujui(page, u)
+            cek_tanggal_rapat(page, u)
             foto("11_rapat_disetujui", page, u)
 
         for i, nama in enumerate(("menunggu", "transkripsi", "indeks", "menyusun", "gagal"), start=12):
@@ -552,6 +588,23 @@ def jalankan(out: Path, rid: int, info: dict):
                 except Exception as e:  # lanjutkan adegan lain; dicatat sebagai gagal
                     cek(f"{u} {f.__name__}: adegan berjalan", False, f"{type(e).__name__}: {str(e)[:1500]}")
                     t.lepas_tertahan()
+
+        # Perangkat yang zona waktunya bukan WIB: tanggal dan jam tetap menurut WIB
+        zona_lain = "America/Los_Angeles"
+        ctx = browser.new_context(viewport=UKURAN["desktop"], locale="id-ID", timezone_id=zona_lain)
+        page = ctx.new_page()
+        page.on("pageerror", lambda e: galat_js.append(f"{zona_lain}: {e}"))
+        t = Tiruan(rid)
+        page.route(lambda url: "/api/" in url and not url.endswith("/audio"), t)
+        try:
+            cek_tanggal_bawaan(page, t, f"zona perangkat {zona_lain}")
+            buka_rapat(page, t)
+            expect(notulen(page).get_by_text(re.compile(r"Disetujui pada"))).to_be_visible(timeout=15000)
+            cek_tanggal_rapat(page, f"zona perangkat {zona_lain}")
+            cek_jam_disetujui(page, f"zona perangkat {zona_lain}")
+        except Exception as e:
+            cek(f"zona perangkat {zona_lain}: adegan berjalan", False, f"{type(e).__name__}: {str(e)[:1500]}")
+        ctx.close()
         browser.close()
     cek("tanpa error JavaScript", not galat_js, "; ".join(galat_js[:3]))
 

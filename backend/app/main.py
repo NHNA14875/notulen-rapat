@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 
-from . import auth, config, jobs, kuota
+from . import auth, config, jobs, kuota, waktu
 from .auth import wajib_login
 from .db import init_db
 from .routes_chat import router as router_chat
@@ -171,12 +171,15 @@ def buat_app() -> FastAPI:
             "auth_aktif": config.AUTH_AKTIF,
             "whisper_model": config.WHISPER_MODEL,
             "whisper_device": config.WHISPER_DEVICE,
+            "zona_waktu": waktu.NAMA_ZONA,
         }
 
     @app.get("/api/penggunaan-llm", dependencies=[Depends(wajib_login)])
     def penggunaan_llm(tanggal: str = ""):
         """Pemakaian token LLM aplikasi ini per hari (bawaan: hari ini), batas harian aplikasi bila diatur,
-        dan batas harian penyedia (Groq TPD) sebagai keterangan."""
+        dan batas harian penyedia (Groq TPD) sebagai keterangan. Hari dihitung menurut Asia/Jakarta."""
+        if tanggal and not waktu.tanggal_valid(tanggal):
+            raise HTTPException(400, "Parameter tanggal harus berformat YYYY-MM-DD")
         return {"provider": config.LLM_PROVIDER, **kuota.ringkasan(tanggal or None),
                 "batas_penyedia": kuota.batas_penyedia()}
 

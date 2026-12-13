@@ -12,17 +12,14 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { api, formatMenit, formatTanggal, LABEL_JENIS } from '../api.js'
+import { api, formatMenit, LABEL_JENIS } from '../api.js'
 import { Kartu, KeadaanKosong, Kerangka, KotakPesan, Lencana, Tombol } from '../components/Dasar.jsx'
 import { LencanaStatus } from '../components/StatusRapat.jsx'
 import { useJudulHalaman } from '../hooks/useJudulHalaman.js'
 import { KELAS_INPUT, KELAS_LABEL } from '../ui.js'
+import { formatTanggal, tanggalHariIni } from '../waktu.js'
 
 const STATUS_PROSES = ['menunggu', 'transkripsi', 'menyusun_notulen']
-
-function hariIni() {
-  return new Date().toISOString().slice(0, 10)
-}
 
 function ukuranFile(byte) {
   if (byte >= 1024 * 1024) return `${(byte / (1024 * 1024)).toLocaleString('id-ID', { maximumFractionDigits: 1 })} MB`
@@ -32,7 +29,7 @@ function ukuranFile(byte) {
 function FormUnggah() {
   const navigate = useNavigate()
   const [judul, setJudul] = useState('')
-  const [tanggal, setTanggal] = useState(hariIni())
+  const [tanggal, setTanggal] = useState(() => tanggalHariIni())
   const [jenis, setJenis] = useState('organisasi')
   const [file, setFile] = useState(null)
   const [kirim, setKirim] = useState(false)

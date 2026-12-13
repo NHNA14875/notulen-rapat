@@ -1,7 +1,7 @@
 """Catatan pemakaian token LLM per hari dan batas harian opsional untuk aplikasi ini.
 
 Setiap penyusunan notulen dan setiap pertanyaan chatbot dicatat satu baris di
-DATA_DIR/penggunaan_llm.jsonl (tanggal lokal, tujuan, model, jumlah permintaan dan token),
+DATA_DIR/penggunaan_llm.jsonl (tanggal menurut Asia/Jakarta, tujuan, model, jumlah permintaan dan token),
 termasuk yang gagal di tengah jalan. Tidak ada isi rapat yang ditulis ke file ini.
 
 LLM_BATAS_TOKEN_HARIAN (kosong/0 = tanpa batas) menghentikan permintaan LLM BARU bila pemakaian
@@ -13,10 +13,9 @@ import logging
 import os
 import threading
 from contextlib import contextmanager
-from datetime import datetime
 from typing import Optional
 
-from . import config
+from . import config, waktu
 from .llm import LLMError, LLMProvider
 
 log = logging.getLogger(__name__)
@@ -56,13 +55,13 @@ def batas_penyedia() -> Optional[dict]:
 
 
 def _hari_ini() -> str:
-    return datetime.now().astimezone().date().isoformat()
+    return waktu.hari_ini()  # hari berganti pukul 00.00 WIB, di server mana pun
 
 
 def catat(tujuan: str, model: str, penggunaan: dict, rapat_id: Optional[int] = None) -> None:
     if not penggunaan or not penggunaan.get("permintaan"):
         return
-    baris = {"waktu": datetime.now().astimezone().isoformat(timespec="seconds"), "tanggal": _hari_ini(),
+    baris = {"waktu": waktu.sekarang().isoformat(timespec="seconds"), "tanggal": _hari_ini(),
              "tujuan": tujuan, "rapat_id": rapat_id, "model": model,
              **{k: int(penggunaan.get(k, 0)) for k in _KOLOM}}
     try:

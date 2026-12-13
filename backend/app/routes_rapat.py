@@ -1,13 +1,12 @@
 """Endpoint rapat: unggah audio, status, transkrip, audio."""
 import shutil
-from datetime import date
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlmodel import Session, delete, select
 
-from . import config, jobs
+from . import config, jobs, waktu
 from .auth import wajib_login
 from .db import (JENIS_RAPAT, STATUS_GAGAL, STATUS_MENUNGGU, STATUS_NOTULEN,
                  STATUS_TRANSKRIPSI, ChatLog, Notulen, Rapat, Segmen, get_session)
@@ -26,7 +25,7 @@ def _ambil(session: Session, rapat_id: int) -> Rapat:
 def unggah(
     file: UploadFile = File(...),
     judul: str = Form(...),
-    tanggal: str = Form(default_factory=lambda: date.today().isoformat()),
+    tanggal: str = Form(""),  # kosong = hari ini menurut Asia/Jakarta, bukan jam server
     jenis: str = Form("lainnya"),
     session: Session = Depends(get_session),
 ):
@@ -38,6 +37,10 @@ def unggah(
         raise HTTPException(400, f"Jenis rapat harus salah satu dari: {', '.join(JENIS_RAPAT)}")
     if not judul.strip():
         raise HTTPException(400, "Judul rapat wajib diisi")
+    tanggal = tanggal.strip() or waktu.hari_ini()
+    if not waktu.tanggal_valid(tanggal):
+        raise HTTPException(400, f"Tanggal rapat '{tanggal}' tidak valid. Gunakan format YYYY-MM-DD, "
+                                 f"misalnya {waktu.hari_ini()}.")
 
     r = Rapat(judul=judul.strip(), tanggal=tanggal, jenis=jenis,
               nama_file_asli=file.filename or "", status=STATUS_MENUNGGU,

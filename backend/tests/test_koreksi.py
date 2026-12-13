@@ -167,6 +167,14 @@ def test_alur_koreksi_setujui_ekspor(klien_dengan_notulen):
     assert "NOTULEN RAPAT" in teks_pdf and "Rapat dummy “uji” ekspor" in teks_pdf
     assert "Merevisi rincian anggaran" in teks_pdf and "Poin tambahan dari notulis" in teks_pdf
 
+    # Jam persetujuan di berkas ekspor selalu WIB, tidak mengikuti zona waktu server
+    from datetime import datetime
+
+    from app.ekspor import format_waktu
+
+    disetujui = format_waktu(datetime.fromisoformat(n["disetujui_pada"].replace("Z", "+00:00")))
+    assert disetujui.endswith(" WIB") and disetujui in teks and disetujui in teks_pdf
+
     # Edit lagi → draf, waktu aktif berlanjut, disetujui ulang
     assert client.post(f"{url}/buka-kembali").json()["status"] == "draf"
     assert client.post(f"{url}/waktu", json={"detik": 10}).json()["durasi_aktif_detik"] == 150

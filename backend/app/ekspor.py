@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+from . import waktu
 from .bukti import TERBUKTI
 
 log = logging.getLogger(__name__)
@@ -33,8 +34,8 @@ def format_tanggal(iso: str) -> str:
 def format_waktu(dt: Optional[datetime]) -> str:
     if dt is None:
         return "-"
-    lokal = dt.astimezone()  # zona waktu server
-    return f"{lokal.day} {BULAN[lokal.month - 1]} {lokal.year} {lokal:%H:%M}"
+    lokal = waktu.ke_lokal(dt)  # selalu WIB, tidak mengikuti zona waktu server
+    return f"{lokal.day} {BULAN[lokal.month - 1]} {lokal.year} {lokal:%H:%M} {lokal.tzname()}"
 
 
 def _info(rapat, notulen) -> list[tuple[str, str]]:

@@ -20,13 +20,12 @@ import argparse
 import json
 import re
 import sys
-from datetime import datetime
 from pathlib import Path
 from statistics import mean
 
 from isian import muat, normal_id
 from umum import (EVAL_DIR, JENIS_KUNCI, KEPUTUSAN_JAWABAN, KEPUTUSAN_POIN, IsianError, baca_csv, baca_xlsx,
-                  daftar_id, folder, format_durasi, persen, tulis_csv)
+                  daftar_id, folder, format_durasi, persen, sekarang_wib, tulis_csv)
 
 JENDELA_SUMBER = 60.0  # detik, sama dengan jendela verifikasi bukti aplikasi
 POLA_TIDAK_ADA = re.compile(r"^\s*(tidak ada|tidak ditemukan|tidak dibahas|tidak disebut)", re.I)
@@ -225,7 +224,7 @@ def hitung(isi, poin, jawaban, sistem) -> dict:
     semua_r, semua_q = set(isi.rapat), set(isi.pertanyaan)
     dummy = sorted(rid for rid, b in isi.rapat.items()
                    if "dummy" in f"{rid} {b.get('judul', '')} {b.get('catatan', '')} {b.get('file_audio', '')}".lower())
-    hasil = {"dibuat_pada": datetime.now().astimezone().isoformat(timespec="seconds"), "rapat_dummy": dummy,
+    hasil = {"dibuat_pada": sekarang_wib().isoformat(timespec="seconds"), "rapat_dummy": dummy,
              "jumlah_rapat": len(semua_r), "jumlah_pertanyaan": len(semua_q),
              "jumlah_kunci": len(isi.kunci), "jendela_sumber_detik": JENDELA_SUMBER,
              "keseluruhan": ringkas(isi, poin, jawaban, sistem, cakupan, semua_r, semua_q)}

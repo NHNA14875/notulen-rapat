@@ -77,6 +77,8 @@ Aturan: username 3–32 karakter (huruf kecil, angka, `.` `_` `-`), sandi minima
 | `DATABASE_URL` | kosong = SQLite di `DATA_DIR` | Untuk satu server, SQLite sudah cukup |
 | `FRONTEND_DIST` | `frontend/dist` | Folder hasil `npm run build` |
 
+Zona waktu server tidak perlu diatur. Tanggal bawaan unggah, pergantian hari untuk `LLM_BATAS_TOKEN_HARIAN`, dan jam di halaman maupun ekspor notulen selalu memakai WIB (Asia/Jakarta), walaupun server Docker/VPS berjalan dalam UTC. Waktu kejadian tetap disimpan dalam UTC di database.
+
 ---
 
 ## (a) Laptop + Cloudflare Tunnel

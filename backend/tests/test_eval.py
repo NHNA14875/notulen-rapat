@@ -473,3 +473,12 @@ def test_lembar_salah_isi_ditolak_dengan_pesan_jelas(kerja):
     with pytest.raises(umum.IsianError, match="milik rapat D02"):
         hm.periksa_lembar(isi, [{"poin_kode": "D01-P001", "rapat_id": "D01", "keputusan": "cocok",
                                  "kunci_id": "D02-K01"}], [], sumber)
+
+
+def test_cap_waktu_hasil_metrik_dalam_wib():
+    from datetime import timedelta
+
+    from app import waktu
+
+    assert umum.ZONA_WAKTU == waktu.NAMA_ZONA  # sama dengan aplikasi
+    assert umum.sekarang_wib().utcoffset() == timedelta(hours=7)
