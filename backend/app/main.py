@@ -3,9 +3,10 @@ import logging
 import threading
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
-from . import config, jobs
+from . import config, jobs, kuota
+from .auth import wajib_login
 from .db import init_db
 from .routes_chat import router as router_chat
 from .routes_notulen import router as router_notulen
@@ -44,3 +45,9 @@ def health():
         "whisper_model": config.WHISPER_MODEL,
         "whisper_device": config.WHISPER_DEVICE,
     }
+
+
+@app.get("/api/penggunaan-llm", dependencies=[Depends(wajib_login)])
+def penggunaan_llm(tanggal: str = ""):
+    """Pemakaian token LLM aplikasi ini per hari (bawaan: hari ini) dan batas harian bila diatur."""
+    return {"provider": config.LLM_PROVIDER, **kuota.ringkasan(tanggal or None)}

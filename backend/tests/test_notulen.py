@@ -75,6 +75,9 @@ def test_transkrip_panjang_dipecah_lalu_digabung_tanpa_duplikat(llm_palsu):
     assert len(n["keputusan"]) == 1  # duplikat antarbagian dibuang
     assert n["ringkasan"] == "Ringkasan gabungan dummy."
     assert "Ini bagian 1 dari" in llm_palsu.prompt[0]
+    # Bagian berikutnya diberi daftar poin yang sudah dicatat agar tidak ditulis ulang
+    assert "SUDAH DICATAT" not in llm_palsu.prompt[0]
+    assert "- [keputusan] Anggaran maksimal Rp6,5 juta" in llm_palsu.prompt[1]
 
 
 # ---------- Retry & error ----------

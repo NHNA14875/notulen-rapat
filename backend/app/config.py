@@ -70,6 +70,12 @@ MIN_KATA_KUTIPAN = int(_float("MIN_KATA_KUTIPAN", 3))
 # Transkrip lebih panjang dari ini dipecah per bagian lalu digabung (±4 karakter per token)
 NOTULEN_MAKS_KARAKTER = int(_float("NOTULEN_MAKS_KARAKTER", 120000))
 NOTULEN_OVERLAP_DETIK = _float("NOTULEN_OVERLAP_DETIK", 30.0)
+# Penggabungan poin ganda antarbagian (lihat app/gabung.py dan LAPORAN Fase 6)
+GABUNG_AMBANG_TINGGI = _float("GABUNG_AMBANG_TINGGI", 0.95)  # kemiripan e5 yang cukup sendirian
+GABUNG_AMBANG_SEDANG = _float("GABUNG_AMBANG_SEDANG", 0.88)  # ... asal kata kunci isi banyak yang sama
+GABUNG_MIN_KATA = _float("GABUNG_MIN_KATA", 0.5)  # tumpang tindih kata kunci minimal (0-1)
+# Kata yang muncul di ≥ 20% poin satu rapat dianggap kata topik dan tidak dihitung sebagai kata kunci
+GABUNG_KATA_TOPIK = _float("GABUNG_KATA_TOPIK", 0.2)
 
 # --- Chatbot ---
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small").strip()

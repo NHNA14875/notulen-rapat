@@ -1,31 +1,121 @@
 # Sistem Notulen Rapat Otomatis dan Chatbot Tanya Jawab
 
-Aplikasi web yang mengubah rekaman rapat menjadi transkrip (Whisper lokal di GPU), notulen berbukti (LLM: Gemini, Groq, atau Ollama), dan chatbot tanya jawab yang selalu menyebut sumber (menit rekaman).
+Aplikasi web yang mengubah rekaman rapat menjadi:
 
-> Panduan lengkap akan dilengkapi di Fase 6. Status pengerjaan ada di `LAPORAN.md`.
+1. **Transkrip bertanda waktu** dengan Whisper lokal di GPU (`faster-whisper`, model `large-v3-turbo`).
+2. **Notulen berbukti**: ringkasan, keputusan, tugas, dan poin penting. Setiap poin disertai kutipan asli dan menit rekaman. Kutipan dicocokkan ke transkrip **oleh kode, bukan oleh LLM**. Poin yang kutipannya tidak ditemukan diberi label **perlu diperiksa**.
+3. **Chatbot tanya jawab** untuk satu rapat atau semua rapat. Setiap jawaban menyebut sumber (judul rapat + menit) yang bisa diklik untuk memutar rekaman. Jika tidak ada di rekaman, jawabannya "tidak ditemukan di rekaman".
 
-## Instalasi singkat (PowerShell)
+Status pengerjaan, keputusan teknis, dan semua masalah yang terjadi ada di [LAPORAN.md](LAPORAN.md).
+
+---
+
+## 1. Prasyarat
+
+| Perangkat | Keterangan |
+|---|---|
+| Windows 10/11, PowerShell | Semua perintah di bawah untuk PowerShell |
+| Python 3.11 | `py -3.11 --version` |
+| Node.js 20+ dan npm | `node -v` |
+| ffmpeg | `winget install --id Gyan.FFmpeg -e --scope user` (tanpa admin). Bila tidak ada di PATH, isi `FFMPEG_PATH` di `.env` |
+| GPU NVIDIA (opsional) | Driver terbaru. RTX 50xx (Blackwell) butuh PyTorch dari index **cu128**. Tanpa GPU, isi `WHISPER_DEVICE=cpu` (lebih lambat) |
+| Akun LLM | Salah satu: Groq, Gemini, atau Ollama lokal (lihat bagian 3) |
+
+## 2. Instalasi (sekali saja)
 
 ```powershell
+cd C:\Project\notulen-rapat
 py -3.11 -m venv backend\.venv
 backend\.venv\Scripts\python.exe -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
 backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 cd frontend; npm install; cd ..
-copy .env.example .env   # lalu pilih LLM_PROVIDER dan isi key + model provider itu
+copy .env.example .env
 ```
 
-Pilihan LLM (`LLM_PROVIDER` di `.env`):
+Saat pertama dipakai, aplikasi mengunduh model Whisper `large-v3-turbo` (±1,6 GB) dan model embedding `intfloat/multilingual-e5-small` (±470 MB). Model disimpan di cache Hugging Face, jadi hanya diunduh sekali.
 
-| Nilai | Yang perlu diisi | Catatan |
+## 3. Konfigurasi `.env`
+
+Buka `.env`, pilih `LLM_PROVIDER`, lalu isi key dan model provider itu. Key **hanya** disimpan di `.env`. File ini tidak di-commit.
+
+| `LLM_PROVIDER` | Yang perlu diisi | Catatan |
 |---|---|---|
+| `groq` | `GROQ_API_KEY`, `GROQ_MODEL=openai/gpt-oss-120b` | Gratis: 1.000 permintaan/hari, 8.000 token/menit, 200.000 token/hari. Transkrip panjang otomatis dipecah agar muat batas per menit. Tingkat penalaran bawaan `low` (hemat token) |
 | `gemini` | `GEMINI_API_KEY`, `GEMINI_MODEL` | Kuota gratis kecil (mis. 20 permintaan/hari per model) |
-| `groq` | `GROQ_API_KEY`, `GROQ_MODEL` (mis. `openai/gpt-oss-120b`) | Gratis: 1.000 permintaan/hari, 8.000 token/menit, 200.000 token/hari. Transkrip panjang otomatis dipecah agar muat batas per menit |
-| `ollama` | `OLLAMA_MODEL` | Lokal, tanpa kuota; perlu server Ollama dan model yang sudah diunduh |
+| `ollama` | `OLLAMA_MODEL` | Lokal, tanpa kuota. Perlu server Ollama dan model yang sudah diunduh |
 
-## Menjalankan
+Pengaturan penting lain (semuanya opsional, penjelasan lengkap ada di [.env.example](.env.example)):
+
+| Variabel | Bawaan | Fungsi |
+|---|---|---|
+| `LLM_BATAS_TOKEN_HARIAN` | kosong (tanpa batas) | Menolak permintaan LLM **baru** bila pemakaian hari ini sudah mencapai batas. Contoh: `150000` agar kuota gratis Groq tidak habis di tengah uji |
+| `GROQ_REASONING_EFFORT` | `low` | `low` / `medium` / `high`. `medium` sedikit lebih teliti memilah keputusan, tetapi memakai ±30% token lebih banyak (lihat LAPORAN Fase 6) |
+| `WHISPER_DEVICE` | `cuda` | `cpu` bila tidak ada GPU NVIDIA |
+| `AMBANG_BUKTI` | `80` | Skor kemiripan minimal (0–100) agar kutipan berstatus *terbukti* |
+| `GABUNG_AMBANG_TINGGI` / `GABUNG_AMBANG_SEDANG` | `0.95` / `0.88` | Kemiripan makna (e5) untuk menggabungkan poin ganda antarbagian rapat panjang |
+
+## 4. Menjalankan
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\run_dev.ps1
 ```
 
-Buka http://localhost:5173.
+Lalu buka **http://localhost:5173**. Tekan `Ctrl+C` di terminal untuk menghentikan backend dan frontend sekaligus. Dokumentasi API ada di http://127.0.0.1:8000/docs.
+
+Menjalankan secara terpisah, misalnya untuk melihat log masing-masing:
+
+```powershell
+# Terminal 1: backend
+cd backend; .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+# Terminal 2: frontend
+cd frontend; npm run dev
+```
+
+## 5. Cara memakai
+
+1. **Daftar rapat** (halaman awal): isi judul, tanggal, dan jenis rapat (organisasi/kampus/publik/lainnya), pilih file rekaman (mp3, wav, m4a, webm), lalu klik **Unggah dan proses**.
+2. Aplikasi langsung membuka **halaman rapat**. Progresnya: *Menunggu → Transkripsi → Menyusun notulen → Selesai*. Rekaman 15 menit butuh ±1–1,5 menit di RTX 5060 (transkripsi ±50 detik, notulen ±20–40 detik).
+3. **Periksa notulen.** Label hijau *terbukti* berarti kutipannya ditemukan di transkrip. Label merah *perlu diperiksa* berarti kutipannya tidak ditemukan, jadi notulis wajib mengecek poin itu.
+   - Klik **▶ menit** untuk memutar rekaman dari titik itu. Transkrip di samping ikut bergulir ke kalimat tersebut.
+   - Pada rapat panjang, poin yang sama bisa muncul di dua bagian transkrip. Poin seperti itu digabung otomatis. Klik **"Juga disebut di …"** untuk melihat penyebutan lainnya.
+   - **Edit**, **Hapus**, **+ Tambah** poin sesuai kebutuhan. Setiap perubahan langsung disimpan, dan kutipannya diverifikasi ulang.
+4. Klik **Setujui**. Setelah itu notulen bisa diunduh sebagai **DOCX** atau **PDF**. Untuk mengubah lagi, klik **Edit lagi**.
+5. **Tanya rapat ini** (tab di samping transkrip) atau **Tanya semua rapat** (menu atas). Klik sumber di jawaban untuk memutar rekaman di menit itu.
+
+Waktu proses sistem, waktu koreksi notulis (dari halaman dibuka sampai **Setujui**), dan waktu tampil jawaban chatbot dicatat otomatis untuk pengujian RQ2.
+
+### Kuota LLM
+
+- Kartu **Pemakaian LLM hari ini** di halaman daftar rapat menampilkan token dan permintaan hari ini, beserta sisa batas `LLM_BATAS_TOKEN_HARIAN`. Rinciannya tersedia di `GET /api/penggunaan-llm`. Catatannya disimpan di `data/penggunaan_llm.jsonl`. File itu hanya berisi angka, tanpa isi rapat.
+- Kira-kira pemakaian dengan Groq `openai/gpt-oss-120b` (penalaran `low`): notulen rapat 15 menit ±10.000 token, notulen rapat pendek ±3.000 token, satu pertanyaan chatbot ±1.500–2.500 token.
+- Jika kuota habis atau batas tercapai, notulen berstatus **Gagal** dengan pesan yang jelas. Transkrip tetap tersimpan, jadi klik **Proses ulang** setelah kuota pulih tanpa perlu transkripsi ulang.
+
+## 6. Pengujian
+
+```powershell
+cd backend
+.venv\Scripts\python.exe -m pytest -q        # unit test; memakai LLM & embedding palsu (dummy), tanpa kuota API
+```
+
+Uji dengan LLM sungguhan pada rekaman dummy atau latihan, tanpa menyimpan ke database (memakai kuota):
+
+```powershell
+.venv\Scripts\python.exe -m tests.manual.uji_llm_nyata --rapat 1 --label coba
+```
+
+Alat uji akhir (A: manual vs B: sistem) ada di folder `eval/` (Fase 7).
+
+## 7. Data dan privasi
+
+- Semua rekaman, transkrip, database, dan indeks Chroma ada di `data/`. Folder ini **tidak di-commit** karena rekaman rapat bersifat pribadi.
+- `data/latihan/` berisi rekaman untuk memperbaiki prompt. `data/uji/` khusus untuk uji akhir dan **tidak pernah** dipakai untuk memperbaiki prompt.
+
+## 8. Masalah umum
+
+| Gejala | Solusi |
+|---|---|
+| `ffmpeg tidak ditemukan` | Pasang ffmpeg (bagian 1) atau isi `FFMPEG_PATH` dengan path lengkap `ffmpeg.exe` |
+| Transkripsi gagal di GPU (`CUDA`/`cuDNN`) | Perbarui driver NVIDIA. Pastikan PyTorch dari index cu128. Sementara itu pakai `WHISPER_DEVICE=cpu` |
+| "Batas token Groq per menit tercapai" di log | Normal untuk rapat panjang. Sistem menunggu beberapa detik lalu mencoba lagi otomatis |
+| "Kuota harian … habis" / "Batas pemakaian harian aplikasi tercapai" | Tunggu kuota pulih (waktunya disebut di pesan) atau ganti `LLM_PROVIDER`, lalu klik **Proses ulang** |
+| Chatbot: "belum siap ditanyai" | Tunggu proses selesai, atau klik **Indeks ulang** di tab *Tanya rapat ini* |

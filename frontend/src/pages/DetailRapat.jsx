@@ -4,6 +4,7 @@ import { api, formatDurasi, formatMenit, LABEL_JENIS } from '../api.js'
 import ChatPanel from '../components/ChatPanel.jsx'
 import NotulenPanel from '../components/NotulenPanel.jsx'
 import { LencanaStatus, ProgresRapat } from '../components/StatusRapat.jsx'
+import { useJudulHalaman } from '../hooks/useJudulHalaman.js'
 
 const kunciSegmen = (s) => s.urutan ?? s.id
 
@@ -19,7 +20,9 @@ export default function DetailRapat() {
   const [params] = useSearchParams()
   const audioRef = useRef(null)
   const segmenRef = useRef({})
+  const daftarSegmenRef = useRef(null)
   const sudahLompatAwal = useRef(false)
+  useJudulHalaman(rapat?.judul)
 
   const muat = useCallback(async () => {
     try {
@@ -61,7 +64,10 @@ export default function DetailRapat() {
       const seg = [...segmen].reverse().find((s) => s.mulai_detik <= detik + 0.05) || segmen[0]
       if (seg) {
         setAktif(kunciSegmen(seg))
-        segmenRef.current[kunciSegmen(seg)]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        // Gulir hanya daftar transkrip (bukan seluruh halaman), agar notulis tetap di poin yang sedang dibaca
+        const ul = daftarSegmenRef.current
+        const li = segmenRef.current[kunciSegmen(seg)]
+        if (ul && li) ul.scrollTo({ top: li.offsetTop - ul.clientHeight / 2 + li.clientHeight / 2, behavior: 'smooth' })
       }
     },
     [segmen],
@@ -107,7 +113,15 @@ export default function DetailRapat() {
     }
   }
 
-  if (error) return <p className="text-red-700">{error}</p>
+  if (error)
+    return (
+      <div className="space-y-2">
+        <p className="text-red-700">{error}</p>
+        <Link to="/" className="text-sm text-blue-700 hover:underline">
+          ← Daftar rapat
+        </Link>
+      </div>
+    )
   if (!rapat) return <p className="text-slate-500">Memuat...</p>
 
   return (
@@ -183,7 +197,7 @@ export default function DetailRapat() {
                 <button
                   key={k}
                   onClick={() => setTab(k)}
-                  className={`px-4 py-2 font-semibold ${
+                  className={`flex-1 px-4 py-2 font-semibold sm:flex-none ${
                     tab === k ? 'border-b-2 border-blue-600 text-blue-700' : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
@@ -192,12 +206,12 @@ export default function DetailRapat() {
               ))}
             </div>
             {tab === 'transkrip' ? (
-              <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">
+              <ul ref={daftarSegmenRef} className="relative max-h-[60vh] divide-y divide-slate-100 overflow-y-auto lg:max-h-[70vh]">
                 {segmen.map((s) => (
                   <li
                     key={s.id}
                     ref={(el) => (segmenRef.current[kunciSegmen(s)] = el)}
-                    className={`flex gap-3 px-4 py-2 text-sm ${aktif === kunciSegmen(s) ? 'bg-yellow-100' : ''}`}
+                    className={`flex gap-3 px-3 py-2 text-sm sm:px-4 ${aktif === kunciSegmen(s) ? 'bg-yellow-100' : ''}`}
                   >
                     <button
                       onClick={() => lompat(s.mulai_detik)}

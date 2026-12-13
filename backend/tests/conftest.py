@@ -67,6 +67,9 @@ class EmbedderPalsu:
     def query(self, teks):
         return self._vektor(teks)
 
+    def simetris(self, teks):
+        return [self._vektor(t) for t in teks]
+
 
 @pytest.fixture(autouse=True)
 def embedder_palsu(monkeypatch):

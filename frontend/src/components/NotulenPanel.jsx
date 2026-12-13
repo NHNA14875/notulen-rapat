@@ -13,6 +13,18 @@ function StatistikKoreksi({ s }) {
   )
 }
 
+// Pemakaian LLM dan penggabungan poin ganda (rapat panjang yang dipecah per bagian)
+function InfoProses({ meta }) {
+  if (!meta) return null
+  const pakai = meta.penggunaan_llm || {}
+  const bagian = []
+  if (meta.jumlah_bagian > 1) bagian.push(`transkrip dipecah ${meta.jumlah_bagian} bagian`)
+  if (meta.poin_digabung?.jumlah_digabung > 0) bagian.push(`${meta.poin_digabung.jumlah_digabung} poin ganda digabung`)
+  if (pakai.permintaan)
+    bagian.push(`${pakai.permintaan} permintaan LLM, ${(pakai.token_total || 0).toLocaleString('id-ID')} token`)
+  return bagian.length ? <p className="text-xs text-slate-400">{bagian.join(' · ')}</p> : null
+}
+
 // Panel notulen: editor saat draf, tampilan + ekspor setelah disetujui.
 export default function NotulenPanel({ rapat, notulen, onBerubah, onLompat, audioRef, onSusunUlang }) {
   const draf = notulen.status === 'draf'
@@ -51,6 +63,7 @@ export default function NotulenPanel({ rapat, notulen, onBerubah, onLompat, audi
           <p className="text-xs text-slate-500">
             {jumlah.terbukti ?? 0} terbukti · {jumlah.perlu_diperiksa ?? 0} perlu diperiksa · {notulen.model_llm}
           </p>
+          <InfoProses meta={notulen.isi.meta} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {draf ? (

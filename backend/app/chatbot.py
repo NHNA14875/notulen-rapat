@@ -4,7 +4,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-from . import indeks
+from . import indeks, kuota
 from .bukti import TERBUKTI, verifikasi_kutipan
 from .ekspor import format_menit
 from .llm import get_provider
@@ -59,7 +59,8 @@ def jawab(pertanyaan: str, rapat_id: Optional[int], info_rapat: dict, ambil_segm
 
     provider = provider or get_provider(tujuan="chat")
     awal = provider.penggunaan.ke_dict()
-    hasil = provider.generate_json(SYSTEM_CHAT, buat_prompt(pertanyaan, potongan, info_rapat), JawabanLLM)
+    with kuota.dicatat(provider, "chat", rapat_id):  # batas harian + catatan token per hari
+        hasil = provider.generate_json(SYSTEM_CHAT, buat_prompt(pertanyaan, potongan, info_rapat), JawabanLLM)
 
     sumber, cache_segmen = [], {}
     if hasil.ditemukan:

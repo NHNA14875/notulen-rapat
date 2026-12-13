@@ -9,23 +9,23 @@
 | 2 | Speech-to-text | SELESAI |
 | 3 | Notulen berbukti | SELESAI |
 | 4 | Halaman notulen dan koreksi | SELESAI |
-| 5 | Chatbot tanya jawab | SELESAI (uji UI dengan LLM sungguhan menunggu kuota Gemini pulih) |
+| 5 | Chatbot tanya jawab | SELESAI (uji UI dengan LLM sungguhan dilakukan di Fase 6, memakai Groq) |
 | + | Tambahan: LLM lewat Groq (`LLM_PROVIDER=groq`) | SELESAI |
-| 6 | Integrasi dan perapian | BELUM |
+| 6 | Integrasi dan perapian | SELESAI |
 | 6b | Fleksibel untuk di-deploy | PERSIAPAN (struktur disiapkan sejak Fase 4) |
 | 7 | Alat pengujian | BELUM |
 | 8 | Laporan akhir teknis | BELUM |
 
 ## BUTUH TINDAKAN HANIF
 
-1. `.env` saat ini memakai **`LLM_PROVIDER=groq`** (`GROQ_MODEL=openai/gpt-oss-120b`). **`GEMINI_API_KEY` dan `GEMINI_MODEL` sudah tidak ada di `.env`**, jadi `LLM_PROVIDER=gemini` baru bisa dipakai lagi setelah keduanya diisi ulang. Bila memang ingin beralih ke Groq, tidak ada tindakan lain.
-2. (Untuk Fase 6, opsional tetapi sangat disarankan) Taruh 1–3 **rekaman latihan** rapat asli (bukan rekaman uji) di `data/latihan/`. Rekaman ini dipakai untuk memperbaiki prompt dan memilih tingkat thinking/reasoning (`GEMINI_THINKING_LEVEL` / `GROQ_REASONING_EFFORT`). Rekaman di `data/uji/` tidak akan pernah dipakai untuk itu.
-3. **Pilih satu provider + model untuk uji akhir Fase 7** (seluruh hasil B harus memakai model yang sama dan dicatat apa adanya). Uji akhir butuh ±42 panggilan "logis" (12 notulen + 30 pertanyaan) ditambah percobaan ulang.
-   - **Gemini** (`gemini-3.8-flash`): kuota gratis **20 permintaan/hari** → perlu billing, model lain, atau uji ≥ 3 hari.
-   - **Groq** (`openai/gpt-oss-120b`, sudah diuji, lihat bagian "Tambahan: LLM lewat Groq"): 1.000 permintaan/hari tidak membatasi. Yang membatasi adalah **200.000 token/hari**. Perkiraan kasar uji akhir dengan `GROQ_REASONING_EFFORT=low` ±165–270 ribu token, jadi **rencanakan uji akhir dalam 2 hari** atau naikkan tier di https://console.groq.com/settings/billing. Batas 8.000 token/menit membuat notulen rapat 30 menit butuh ±3–4 menit.
-   - **Ollama** (lokal): CLI sudah terpasang, server belum berjalan, model belum diunduh, kualitas belum diuji.
-4. (Untuk Fase 6b) **Docker belum terpasang.** Agar Dockerfile/docker-compose bisa diuji di laptop ini, pasang Docker Desktop (butuh hak admin + restart): `winget install -e --id Docker.DockerDesktop`. WSL2 sudah tersedia. Tanpa Docker, file Docker tetap saya buat, tetapi hanya bisa diperiksa tanpa dijalankan.
-5. ~~(Untuk Fase 6b) API key Groq~~: **sudah diisi** dan dipakai untuk LLM. Key yang sama nanti dipakai untuk STT Groq (`whisper-large-v3-turbo`, Fase 6b). Tidak perlu tindakan.
+1. **Rencana kuota uji akhir (Groq `openai/gpt-oss-120b`, reasoning low, 2 hari, ≤ ±150 ribu token/hari).**
+   - Perkiraan kebutuhan dari ukuran Fase 6: notulen ±10 ribu token per rapat 15 menit (±20 ribu untuk 30 menit) dan ±2,5 ribu per pertanyaan chatbot. Untuk 12 rekaman + 30 pertanyaan totalnya **±195–315 ribu token**. Dua hari × 150 ribu cukup bila rata-rata rekaman ±15–22 menit; bila lebih panjang, siapkan hari ke-3.
+   - Saran urutan: hari 1 unggah ±6–7 rekaman; hari 2 sisa rekaman + 30 pertanyaan.
+   - Pantau kartu **Pemakaian LLM hari ini** di halaman daftar rapat. `LLM_BATAS_TOKEN_HARIAN=150000` sudah saya tambahkan ke `.env`. Bila batas tercapai, notulen berstatus *Gagal* dengan pesan jelas; transkrip tetap tersimpan, jadi klik **Proses ulang** keesokan harinya tanpa transkripsi ulang.
+   - Mulailah di hari yang kuotanya masih penuh. Hari ini (13 Desember) sudah terpakai ±123 ribu token, dan kuota Groq pulih bertahap.
+   - Kirim pertanyaan chatbot dengan jeda ±15 detik agar waktu jawaban (RQ2) tidak ikut menunggu batas token per menit.
+2. `.env` memakai `LLM_PROVIDER=groq`. `GEMINI_API_KEY` dan `GEMINI_MODEL` sudah tidak ada, jadi Gemini baru bisa dipakai lagi setelah keduanya diisi ulang. Untuk uji akhir dengan Groq, tidak perlu tindakan.
+3. (Untuk Fase 6b) **Docker belum terpasang.** Agar Dockerfile/docker-compose bisa diuji di laptop ini, pasang Docker Desktop (butuh hak admin + restart): `winget install -e --id Docker.DockerDesktop`. WSL2 sudah tersedia. Tanpa Docker, file Docker tetap saya buat, tetapi hanya bisa diperiksa tanpa dijalankan.
 
 ---
 
@@ -279,7 +279,7 @@ Keputusan:
 - Penyebab (pasti): Edge headless punya lebar jendela minimum 492 px, jadi ini artefak alat screenshot, bukan masalah tata letak.
 - Solusi yang dipakai: tampilan ponsel diuji dengan viewport Playwright 390 px.
 
-## Fase 5 — Chatbot tanya jawab   Status: SELESAI (uji UI dengan LLM sungguhan menunggu kuota)
+## Fase 5 — Chatbot tanya jawab   Status: SELESAI (uji UI dengan LLM sungguhan dilakukan di Fase 6 dengan Groq)
 Yang dibuat:
 - `backend/app/indeks.py`:
   - Transkrip dipotong per ±60 detik dengan tumpang tindih ±10 detik (`CHUNK_DETIK`, `CHUNK_OVERLAP_DETIK`).
@@ -466,3 +466,153 @@ Keputusan:
 - Gejala: perbandingan dengan Gemini tidak bisa dijalankan ulang hari ini.
 - Penyebab (pasti): `GEMINI_API_KEY`/`GEMINI_MODEL` sudah tidak ada di `.env`.
 - Solusi yang dipakai: pembanding Gemini memakai hasil Fase 3 (draf notulen asli di database) dan Fase 5 (tabel waktu dan jawaban). Kalimat lengkap dua pertanyaan Fase 5 tidak tersimpan (di laporan hanya versi singkat), jadi kalimatnya mungkin sedikit berbeda. Token Gemini waktu itu belum dicatat; mulai sekarang dicatat otomatis di `meta.penggunaan_llm`.
+
+---
+
+## Fase 6 — Integrasi dan perapian   Status: SELESAI
+Keputusan Hanif (13 Desember 2026), dicatat apa adanya:
+- Rekaman latihan: **hanya** `data/latihan/rekaman1.mp3`.
+- Uji akhir memakai **Groq `openai/gpt-oss-120b`, reasoning `low`**, dijalankan dalam **2 hari**.
+- Hemat kuota Groq: **maksimal ±150 ribu token per hari**.
+- Perbaiki poin ganda antarbagian, misalnya dengan kemiripan embedding e5 ditambah cek penanggung jawab/tenggat.
+
+Yang dibuat:
+- **Penggabungan poin ganda antarbagian** (`backend/app/gabung.py`, baru). Untuk rapat panjang yang dipecah per bagian, poin dari bagian **berbeda** dianggap sama bila:
+  - **Syarat wajib**: penanggung jawab cocok (atau salah satunya "tidak disebut"), tenggat cocok (atau salah satunya kosong), dan angka tidak bertentangan (mis. "8 juta" vs "6.500.000").
+  - **Lalu salah satu terpenuhi**:
+    - isi/kutipan hampir sama (rapidfuzz ≥ 90);
+    - kemiripan makna e5 ≥ `GABUNG_AMBANG_TINGGI` (0,95);
+    - e5 ≥ `GABUNG_AMBANG_SEDANG` (0,88) **dan** kata kunci isi banyak yang sama (≥ 50%, minimal 2 kata).
+  - **Kata topik** (kata yang muncul di ≥ 20% poin rapat itu, mis. nama produk yang dibahas sepanjang rapat) tidak dihitung sebagai bukti kesamaan.
+  - Poin beda kategori hanya digabung dengan bukti kuat.
+  - Satu kelompok wajib cocok dengan **semua** anggotanya, jadi tidak ada rantai a≈b≈c dengan a≠c. Satu kelompok juga tidak boleh berisi dua poin dari bagian yang sama.
+  - **Poin wakil** = yang terbukti dan paling lengkap. Poin lain **tidak dibuang**: disimpan di `digabung_dari` (isi, kutipan, menit, status).
+  - Jika model embedding gagal dimuat, penggabungan tetap jalan dengan aturan teks saja.
+  - Menggantikan penghapus duplikat lama, yang hanya menangkap kalimat yang hampir sama.
+- **Pemecahan transkrip seimbang** (`pecah_transkrip`): 12.216 karakter dengan batas 12.000 kini menjadi 2 bagian ±6.100 karakter, bukan 12.000 + sisa kecil yang hampir seluruhnya daerah tumpang tindih.
+- **Prompt notulen v4** (`SYSTEM_NOTULEN`), diperbaiki dengan rekaman latihan saja:
+  - kutipan wajib memuat inti poin, bukan kalimat pembuka;
+  - keputusan = ISI yang diputuskan, termasuk usulan yang disetujui pemimpin rapat, bukan kalimat "itu saja keputusannya";
+  - ucapan "X harus/akan melakukan Y" tetap ditulis sebagai tugas walaupun diucapkan bersama keputusan;
+  - setiap butir yang disebut satu per satu menjadi poin tersendiri;
+  - rangkuman ulang di akhir rapat bukan poin baru;
+  - basa-basi dan prosedur rapat tidak dicatat;
+  - jika tidak yakin suatu hal sudah diputuskan, tulis sebagai poin penting.
+- **Konteks poin bagian sebelumnya**: bagian ke-2 dan seterusnya menerima daftar singkat poin yang sudah dicatat (`- [kategori] isi`) dengan instruksi agar tidak ditulis ulang, kecuali bagian itu memutuskan atau menugaskannya.
+- **Catatan pemakaian token harian** (`backend/app/kuota.py`, baru):
+  - Setiap notulen dan pertanyaan chatbot dicatat di `data/penggunaan_llm.jsonl`, termasuk yang gagal di tengah jalan. File ini hanya berisi angka, tanpa isi rapat.
+  - Ringkasannya tersedia di `GET /api/penggunaan-llm` dan di kartu **Pemakaian LLM hari ini** pada halaman daftar rapat.
+  - `LLM_BATAS_TOKEN_HARIAN` (opsional) menolak permintaan LLM **baru** bila batas hari ini tercapai, dengan pesan jelas. Notulen menjadi *Gagal*, transkrip tetap tersimpan, dan bisa diproses ulang besok.
+  - **Saya menambahkan `LLM_BATAS_TOKEN_HARIAN=150000` ke `.env`** sesuai batas Hanif.
+- **UI**:
+  - Setelah unggah, aplikasi langsung membuka halaman rapat (progres → notulen → chat).
+  - Poin yang digabung menampilkan **"Juga disebut di m:ss · N poin serupa digabung"**. Bila dibuka, terlihat isi, kutipan, dan tombol ▶ untuk setiap penyebutan lain.
+  - Panel notulen menampilkan jumlah bagian transkrip, poin yang digabung, serta permintaan dan token LLM.
+  - Klik menit kini hanya menggulir **daftar transkrip**, bukan seluruh halaman, sehingga notulis tetap di poin yang sedang dibaca. Ini terutama penting di layar ponsel.
+  - Judul tab per halaman, halaman 404, menu aktif ditandai, header dan tab responsif.
+- `README.md`: panduan lengkap (prasyarat, instalasi, `.env`, menjalankan, cara memakai, kuota LLM, pengujian, privasi data, masalah umum).
+- `.env.example`: `LLM_BATAS_TOKEN_HARIAN` dan `GABUNG_*`.
+- Test baru:
+  - `tests/test_gabung.py` (16 test, embedding palsu yang kemiripannya diatur per teks, data dummy): penggabungan antarbagian, tidak menggabung dalam satu bagian, konflik penanggung jawab/tenggat/angka, kemiripan sedang butuh kata kunci, kata topik diabaikan, beda kategori, tanpa rantai, wakil terbukti/lengkap + `digabung_dari`, embedding gagal, pemecahan seimbang.
+  - `tests/test_kuota.py` (5 test): pencatatan notulen/chat, tetap tercatat saat gagal, batas harian, endpoint.
+- `tests/manual/uji_e2e_browser.py`: uji ujung ke ujung lewat browser Edge headless (Playwright di venv terpisah, bukan dependensi aplikasi).
+
+Cara mencoba:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run_dev.ps1      # buka http://localhost:5173
+cd backend; .\.venv\Scripts\python.exe -m pytest -q        # tanpa kuota
+# Uji browser (memakai kuota ±6 ribu token untuk alur dummy): lihat petunjuk di awal file
+#   backend\tests\manual\uji_e2e_browser.py
+```
+
+Hasil uji:
+- `pytest`: **117 passed** (96 lama + 16 penggabungan + 5 kuota). `npm run lint`: 0 error. Ada 1 peringatan lama (`set-state-in-effect` di `DetailRapat.jsx`) yang tidak memengaruhi fungsi. `npm run build` berhasil.
+- **Rekaman latihan** `rekaman1.mp3`: 905,96 detik (15:06), rapat organisasi berbahasa Indonesia.
+  - Transkripsi **50,6 detik** (faster-whisper `large-v3-turbo`, cuda/float16, ±17,9× lebih cepat dari durasi audio).
+  - Hasilnya 140 segmen dan 12.216 karakter; semua segmen terdeteksi `id`.
+  - Isi rapat tidak ditulis di laporan ini karena rekaman bersifat pribadi. Di bawah, poin acuan disebut dengan kode.
+- **Acuan sementara untuk memperbaiki prompt** (hasil saya membaca transkrip, **bukan kunci jawaban manusia** dan tidak dipakai sebagai angka penelitian): 3 keputusan (K1 produk, K2 pendanaan, K3 pemasaran) dan 1 tugas (T1, jabatan tertentu diminta memantau sesuatu), semuanya diucapkan pemimpin rapat di menit 10–11, lalu diulang singkat menjelang penutup.
+- **Iterasi prompt pada rekaman latihan** (semua Groq `gpt-oss-120b`, dipecah 2 bagian):
+
+| Run | Reasoning | Token | K1 sebagai keputusan | T1 sebagai tugas | Catatan |
+|---|---|---|---|---|---|
+| Awal (prompt Fase 3, pemecahan lama) | low | 8.636 | ✗ | ✗ | 27 poin, **semuanya** poin penting; ±7 poin basa-basi/penutup rapat |
+| Prompt awal | medium | 12.310 | ✓ | ✓ | + 1 "tugas" prosedural (menyampaikan notulensi), poin penutup masih ada, K2 terlewat |
+| v1 | low | 8.397 | ✓ | ✗ (jadi poin penting) | basa-basi hilang, tetapi banyak poin bagian 1 hilang |
+| v2 (+ aturan kelengkapan, + konteks poin sebelumnya) | low | 9.577 | ✗ (kalimat "itu keputusannya" yang dicatat) | ✓ | poin bagian 1 kembali, rangkuman ulang tidak dicatat ganda |
+| v3 (+ keputusan = ISI) | low | 9.582 | ✓ | ✗ (terlewat) | sebagian poin hilang |
+| v4 (+ tugas walau diucapkan bersama keputusan) | low | 10.103 | ✓ | ✗ (jadi poin penting) | 30 poin → 25 setelah digabung |
+| **v4 lewat aplikasi (hasil akhir, "Susun ulang")** | low | **9.584** | ✓ | ✓ | **22 poin, 22 terbukti**, 2 digabung, 33,7 detik |
+
+- **Hasil akhir v4**: 1 keputusan (K1), 1 tugas (T1), dan 20 poin penting, semuanya terbukti.
+  - K2 dan K3 tercatat, tetapi sebagai **poin penting** dengan kata "mempertimbangkan"/"bergantung pada", bukan sebagai keputusan.
+  - Tidak ada poin basa-basi, prosedur, atau penutup rapat.
+- **Penggabungan poin ganda** (diuji ulang tanpa LLM pada hasil run yang sudah ada, ditambah hasil akhir):
+
+| Data | Poin sebelum → sesudah | Penilaian saya atas setiap penggabungan |
+|---|---|---|
+| Latihan v4 (run terpisah) | 30 → 25 (5 digabung) | 5 benar: rangkuman ulang dan daerah tumpang tindih |
+| Latihan v3 | 21 → 15 (6 digabung) | 6 benar: rangkuman ulang |
+| Latihan v2 (konteks poin sebelumnya sudah mencegah pengulangan) | 0 digabung | – |
+| Latihan, hasil akhir lewat aplikasi | 24 → 22 (2 digabung) | 1 benar (ucapan di daerah tumpang tindih); 1 **diperdebatkan**: usulan di tengah rapat digabung dengan penyebutan ulangnya saat keputusan. Topiknya sama, tetapi yang kedua bagian dari keputusan. Penyebutan kedua tetap terlihat di "Juga disebut di" |
+| Rapat dummy: 4 notulen dari run berbeda (Gemini, Groq medium, Groq low, Groq low dipecah 600 karakter) dianggap 4 "bagian" | 42 → 16 | Tidak ada penggabungan yang salah. Satu yang seharusnya digabung terlewat: tugas yang sama dengan kalimat sangat berbeda (kemiripan e5 0,853). Ini arah yang aman |
+
+- **Kalibrasi kemiripan e5-small**: kemiripan antarpoin **berbeda** dalam satu rapat sudah 0,86–0,93, sedangkan parafrase poin yang sama 0,90–1,00. Rentangnya bertumpuk, jadi ambang e5 saja tidak cukup. Karena itu dipakai ambang tinggi 0,95 ditambah syarat kata kunci dan cek penanggung jawab/tenggat/angka.
+- **Uji ujung ke ujung lewat browser** (Edge headless, 1366 px; LLM Groq sungguhan):
+  - Alur dummy: daftar → unggah → langsung ke halaman rapat → progres → notulen 9 poin terbukti (transkripsi + notulen 11 detik) → klik ▶ menit (audio lompat, segmen transkrip disorot, halaman tidak ikut bergulir) → edit, tambah, hapus poin → Setujui (statistik "1 diedit, 1 dihapus, 1 ditambah notulis") → unduh DOCX (38 KB) dan PDF (104 KB) → tanya rapat ini (jawaban benar + 1 sumber, klik sumber → audio lompat) → tanya semua rapat (sumber "judul · menit", klik → membuka rapat di menit itu) → halaman 404 → hapus rapat uji. Hasil: **23/23 cek lulus**, tanpa error JavaScript.
+  - Run pertama hanya 16/20 karena skrip uji mengecek terlalu cepat: judul tab, pengisian chat sebelum halaman berganti, dan gulir otomatis Playwright ikut terhitung. Setelah skrip diperbaiki (aplikasi tidak diubah), hasilnya 23/23.
+  - Alur latihan: "Susun ulang" → selesai dalam 33 detik, termasuk 2× menunggu batas token per menit Groq (19 dan 8 detik, diulang otomatis). Info "dipecah 2 bagian · 2 poin ganda digabung · 5 permintaan LLM, 9.584 token" tampil. **3/3 cek lulus**.
+  - Seluler 390 px: daftar, halaman rapat, dan chat tanpa geser horizontal; klik menit di notulen menggulir transkrip tanpa memindahkan halaman. **6/6 cek lulus**.
+- **Pemakaian kuota Groq hari ini (13 Desember)**:
+  - Tambahan Groq sebelum Fase 6: ±42.900 token.
+  - Iterasi prompt Fase 6 (6 run di atas): 58.605 token.
+  - Uji ujung ke ujung lewat aplikasi: 21.425 token (10 permintaan, 2 di antaranya ditolak batas per menit lalu diulang).
+  - **Total ±122.900 token**, di bawah batas ±150 ribu/hari.
+  - Catatan harian aplikasi baru mulai mencatat sejak uji ujung ke ujung, jadi kartu "Pemakaian LLM hari ini" hanya menunjukkan 21.425. Selama uji itu server dijalankan dengan batas sementara 45.000 token agar total hari ini tidak melewati 150 ribu.
+- Ukuran pemakaian per tugas (Groq `gpt-oss-120b`, reasoning low):
+
+| Tugas | Token |
+|---|---|
+| Notulen rapat 15 menit | ±8.400–10.100 |
+| Notulen rapat dummy 2 menit | ±3.200–3.600 |
+| Satu pertanyaan chatbot, satu rapat pendek | ±1.340 |
+| Satu pertanyaan chatbot, semua rapat | ±2.340 |
+
+Keputusan:
+- **Penggabungan dengan aturan + e5 lokal, bukan meminta LLM menggabungkan**: tidak memakai kuota, hasilnya sama setiap kali dijalankan, bisa diuji unit, dan alasannya bisa dijelaskan. Poin yang digabung tidak dihapus diam-diam (`digabung_dari`), sesuai prinsip notulen berbukti.
+- **Ambang 0,95 / 0,88 / 0,5 / 0,2** dikalibrasi hanya dengan rekaman latihan dan rapat dummy (tidak pernah dengan `data/uji/`), dan bisa diubah di `.env`. Arah yang dipilih: lebih baik ada poin ganda yang terlewat (notulis tinggal menghapus) daripada dua poin berbeda tergabung.
+- **Konteks poin bagian sebelumnya** dikirim ke bagian berikutnya. Biayanya beberapa ratus token per bagian, tetapi rangkuman ulang di akhir rapat tidak lagi tercatat ganda (v2–v4).
+- **Reasoning `low` tetap dipakai** sesuai keputusan Hanif. Temuan yang perlu diketahui:
+  - Dengan `low`, **kategori** keputusan/tugas berubah-ubah antar-run pada rekaman yang sama: K1 tepat di 4 dari 6 run low, T1 di 2 dari 6. Informasinya hampir selalu tetap tercatat, tetapi sebagai poin penting.
+  - Satu run `medium` (dengan prompt lama) menangkap K1 dan T1 sekaligus, tetapi memakai ±28% token lebih banyak. Ini hanya 1 run, jadi belum bisa disimpulkan.
+  - Jika ingin mencoba: `GROQ_REASONING_EFFORT=medium` di `.env`. Seluruh uji akhir tetap harus memakai satu pengaturan yang sama.
+- **Prompt dikunci di v4** untuk menghemat kuota. Variasi antar-run lebih besar daripada perbaikan prompt yang tersisa, jadi iterasi tambahan dengan satu rekaman latihan tidak lagi informatif.
+- **Batas harian aplikasi bersifat lunak**: permintaan yang sudah berjalan diselesaikan, jadi totalnya bisa sedikit melewati batas, paling banyak sebesar satu notulen. Hari kalender memakai jam lokal laptop. Kuota Groq sendiri (200.000 token/hari) pulih bertahap, bukan tengah malam.
+
+### Masalah
+- Gejala: notulen latihan awal berisi 27 poin yang semuanya "poin penting", tanpa keputusan/tugas, dengan ±7 poin basa-basi dan penutup rapat.
+- Penyebab (pasti):
+  1. Prompt Fase 3 tidak menjelaskan bentuk keputusan dalam rapat sungguhan, misalnya pemimpin rapat yang menyetujui usulan.
+  2. Pemecahan lama menghasilkan bagian ke-2 yang kecil, hampir seluruhnya daerah tumpang tindih dan penutup rapat.
+- Sudah dicoba: 1) prompt v1–v4 (tabel di atas) 2) pemecahan seimbang 3) konteks poin bagian sebelumnya.
+- Solusi yang dipakai: ketiganya. Sisa masalahnya adalah kestabilan kategori dengan reasoning low (lihat Keputusan).
+
+- Gejala: penggabungan versi pertama menggabungkan dua poin **berbeda** tentang produk yang sama (kemiripan e5 0,934, kata yang sama hanya nama produk).
+- Penyebab (pasti): pada rapat yang membahas satu produk, nama produk muncul di banyak poin, sehingga syarat "kata kunci sama" terpenuhi oleh kata topik.
+- Sudah dicoba: 1) mengabaikan kata topik (muncul di ≥ 20% poin rapat itu) dan mewajibkan minimal 2 kata kunci sama → tidak ada lagi penggabungan salah pada semua data latihan dan dummy.
+- Solusi yang dipakai: nomor 1, ditambah unit test khusus (`test_kata_topik_tidak_dihitung_sebagai_bukti_kesamaan`).
+
+- Gejala: pada hasil akhir latihan, satu usulan digabung dengan penyebutan ulangnya saat keputusan (lihat tabel penggabungan).
+- Penyebab (dugaan): isinya memang sangat mirip (kemiripan tinggi), dan model mencatat penyebutan kedua sebagai poin penting, bukan keputusan, sehingga keduanya sekategori.
+- Solusi yang dipakai: belum diubah, karena memperketat ambang akan melewatkan penggabungan yang benar. Penyebutan kedua tetap terlihat dan bisa diputar lewat "Juga disebut di".
+
+- Gejala: `429 … tokens per minute (TPM): Limit 8000 …` dua kali saat menyusun notulen latihan (2 bagian + ringkasan dalam satu menit).
+- Penyebab (pasti): batas 8.000 token/menit akun gratis.
+- Solusi yang dipakai: retry otomatis dengan jeda dari server (Tambahan Groq). Notulen tetap selesai dalam 33,7 detik. Rapat 30 menit akan butuh ±2–4 menit karena jeda ini.
+
+- Gejala: perkiraan kebutuhan **uji akhir** mendekati 2 × 150 ribu token.
+- Perhitungan (perkiraan dari ukuran di atas, belum diukur pada rekaman uji):
+  - Notulen: 12 rekaman × ±10–20 ribu token (15–30 menit) = ±120–240 ribu.
+  - Chatbot: 30 pertanyaan × ±2,5 ribu = ±75 ribu.
+  - Total ±195–315 ribu token, ditambah percobaan ulang.
+- Solusi yang dibutuhkan: lihat BUTUH TINDAKAN HANIF nomor 1.

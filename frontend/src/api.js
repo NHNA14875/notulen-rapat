@@ -36,6 +36,7 @@ export const api = {
   laporWaktuChat: (chatId, detik) => req(`/chat/${chatId}/waktu`, json('POST', { detik })),
   riwayatChat: (rapatId) => req(rapatId != null ? `/chat?rapat_id=${rapatId}` : '/chat'),
   audioUrl: (id) => `/api/rapat/${id}/audio`,
+  penggunaanLlm: () => req('/penggunaan-llm'),
 }
 
 function json(method, data) {

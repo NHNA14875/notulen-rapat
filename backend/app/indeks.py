@@ -69,6 +69,10 @@ class EmbedderE5:
     def query(self, teks: str) -> list[float]:
         return self._encode([f"query: {teks}"])[0]
 
+    def simetris(self, teks: list[str]) -> list[list[float]]:
+        """Untuk membandingkan dua teks sejenis (mis. dua poin notulen), e5 menyarankan awalan 'query: '."""
+        return self._encode([f"query: {t}" for t in teks])
+
 
 _embedder = None
 _kunci_embedder = threading.Lock()

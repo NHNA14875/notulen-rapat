@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { useJudulHalaman } from '../hooks/useJudulHalaman.js'
 import { api, formatMenit, LABEL_JENIS } from '../api.js'
 import { LencanaStatus } from '../components/StatusRapat.jsx'
 
@@ -7,7 +8,8 @@ function hariIni() {
   return new Date().toISOString().slice(0, 10)
 }
 
-function FormUnggah({ onSelesai }) {
+function FormUnggah() {
+  const navigate = useNavigate()
   const [judul, setJudul] = useState('')
   const [tanggal, setTanggal] = useState(hariIni())
   const [jenis, setJenis] = useState('organisasi')
@@ -26,14 +28,11 @@ function FormUnggah({ onSelesai }) {
     fd.append('jenis', jenis)
     fd.append('file', file)
     try {
-      await api.unggah(fd)
-      setJudul('')
-      setFile(null)
-      e.target.reset()
-      onSelesai()
+      // Langsung ke halaman rapat: progres → notulen → chat
+      const r = await api.unggah(fd)
+      navigate(`/rapat/${r.id}`)
     } catch (err) {
       setError(err.message)
-    } finally {
       setKirim(false)
     }
   }
@@ -97,9 +96,47 @@ function FormUnggah({ onSelesai }) {
   )
 }
 
+// Pemakaian token LLM hari ini (untuk menjaga kuota gratis penyedia LLM)
+function PemakaianLLM({ segarkan }) {
+  const [d, setD] = useState(null)
+  useEffect(() => {
+    api
+      .penggunaanLlm()
+      .then(setD)
+      .catch(() => setD(null))
+  }, [segarkan])
+  if (!d) return null
+  const angka = (x) => (x || 0).toLocaleString('id-ID')
+  const t = d.total
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+      <h2 className="font-semibold">Pemakaian LLM hari ini</h2>
+      <p className="mt-1 text-slate-600">
+        {angka(t.token_total)} token · {angka(t.permintaan)} permintaan
+        {d.batas_token_harian && (
+          <>
+            {' '}
+            · batas {angka(d.batas_token_harian)} (sisa <b>{angka(d.sisa_token)}</b>)
+          </>
+        )}
+      </p>
+      {d.batas_token_harian > 0 && (
+        <div className="mt-2 h-1.5 overflow-hidden rounded bg-slate-200">
+          <div
+            className={`h-full ${t.token_total >= d.batas_token_harian ? 'bg-red-600' : 'bg-blue-600'}`}
+            style={{ width: `${Math.min(100, (100 * t.token_total) / d.batas_token_harian)}%` }}
+          />
+        </div>
+      )}
+      <p className="mt-1 text-xs text-slate-400">Penyedia: {d.provider}. Dihitung dari notulen dan chat aplikasi ini.</p>
+    </div>
+  )
+}
+
 export default function DaftarRapat() {
   const [rapat, setRapat] = useState([])
   const [error, setError] = useState('')
+  useJudulHalaman('Daftar rapat')
 
   const muat = useCallback(() => {
     api
@@ -129,7 +166,7 @@ export default function DaftarRapat() {
         <h1 className="mb-3 text-xl font-semibold">Daftar rapat</h1>
         {error && <p className="mb-3 text-sm text-red-700">Gagal memuat: {error}</p>}
         {rapat.length === 0 ? (
-          <p className="text-sm text-slate-500">Belum ada rapat. Unggah rekaman pertama di samping.</p>
+          <p className="text-sm text-slate-500">Belum ada rapat. Unggah rekaman pertama lewat formulir unggah.</p>
         ) : (
           <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
             {rapat.map((r) => (
@@ -153,8 +190,9 @@ export default function DaftarRapat() {
           </ul>
         )}
       </section>
-      <aside>
-        <FormUnggah onSelesai={muat} />
+      <aside className="space-y-4">
+        <FormUnggah />
+        <PemakaianLLM segarkan={rapat} />
       </aside>
     </div>
   )

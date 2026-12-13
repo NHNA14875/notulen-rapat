@@ -153,7 +153,7 @@ def _tahap_notulen(rapat_id: int) -> None:
               pesan="Menyusun notulen dengan LLM dan memverifikasi kutipan...")
     mulai = time.perf_counter()
     data = susun_notulen(ambil_segmen(rapat_id), judul=judul, tanggal=tanggal,
-                         progres=_pelacak_progres(rapat_id))
+                         progres=_pelacak_progres(rapat_id), rapat_id=rapat_id)
     simpan_notulen(rapat_id, data)
     jumlah = data["meta"]["jumlah_status"]
     _perbarui(rapat_id, waktu_notulen_detik=round(time.perf_counter() - mulai, 2), progres=100.0,

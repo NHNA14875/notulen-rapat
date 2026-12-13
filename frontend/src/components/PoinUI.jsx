@@ -57,7 +57,38 @@ export function PoinTampil({ poin, jenis, onLompat, aksi }) {
           {poin.saran_detik != null && <TombolMenit detik={poin.saran_detik} onLompat={onLompat} />}
         </p>
       )}
+      <DigabungDari daftar={poin.digabung_dari} onLompat={onLompat} />
       {aksi && <div className="flex gap-3 pt-1 text-xs">{aksi}</div>}
     </div>
+  )
+}
+
+const NAMA_KATEGORI = { keputusan: 'keputusan', tugas: 'tugas', poin_penting: 'poin penting' }
+
+// Poin bermakna sama dari bagian transkrip lain yang digabung ke poin ini (rapat panjang).
+// Tidak dibuang diam-diam: notulis tetap bisa membuka dan mendengar setiap penyebutannya.
+function DigabungDari({ daftar, onLompat }) {
+  if (!daftar?.length) return null
+  return (
+    <details className="text-xs text-slate-600">
+      <summary className="cursor-pointer select-none hover:text-slate-900">
+        Juga disebut di {daftar.map((d) => formatMenit(d.detik)).join(', ')} · {daftar.length} poin serupa digabung
+      </summary>
+      <ul className="mt-1 space-y-1.5 border-l-2 border-slate-200 pl-3">
+        {daftar.map((d, i) => (
+          <li key={i} className="space-y-0.5">
+            <p>
+              <span className="text-slate-400">[{NAMA_KATEGORI[d.kategori] || d.kategori}]</span> {d.isi}{' '}
+              {d.status && d.status !== 'terbukti' && <span className="text-red-700">(perlu diperiksa)</span>}
+            </p>
+            {d.kutipan && (
+              <p className="break-words italic">
+                “{d.kutipan}” <TombolMenit detik={d.detik} onLompat={onLompat} />
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
