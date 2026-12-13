@@ -1,5 +1,7 @@
 # Sistem Notulen Rapat Otomatis dan Chatbot Tanya Jawab
 
+Nama tampilan di aplikasi: **Notulen Berbukti**.
+
 Aplikasi web yang mengubah rekaman rapat menjadi:
 
 1. **Transkrip bertanda waktu** dengan Whisper lokal di GPU (`faster-whisper`, model `large-v3-turbo`), atau lewat Groq `whisper-large-v3-turbo` untuk server tanpa GPU.
@@ -135,6 +137,12 @@ Uji browser mode produksi dengan dan tanpa login, tanpa memakai kuota LLM (butuh
 
 ```powershell
 .venv\Scripts\python.exe -m tests.manual.uji_e2e_login
+```
+
+Tangkapan layar semua halaman (desktop 1366 px dan HP 390 px) dari salinan rapat dummy, tanpa kuota LLM, sekaligus memeriksa tidak ada geser horizontal. Butuh `npm run build` dulu. Hasilnya di `data\screenshot-ui\`:
+
+```powershell
+.venv\Scripts\python.exe -m tests.manual.tangkap_layar_ui
 ```
 
 Periksa sintaks Dockerfile dan docker-compose tanpa Docker: `.venv\Scripts\python.exe -m tests.manual.cek_docker`.

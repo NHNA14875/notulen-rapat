@@ -1,5 +1,9 @@
+import { Check, LoaderCircle, Pencil, Plus, TriangleAlert, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api, BAGIAN, formatMenit, parseMenit } from '../api.js'
+import { KELAS_INPUT, KELAS_LABEL } from '../ui.js'
+import { JudulBagian } from './BagianNotulen.jsx'
+import { Tombol } from './Dasar.jsx'
 import { PoinTampil } from './PoinUI.jsx'
 
 const KOLOM = ['id', 'isi', 'kutipan', 'detik', 'penanggung_jawab', 'tenggat']
@@ -30,17 +34,16 @@ function FormPoin({ awal, jenisAwal, posisiAudio, onSimpan, onBatal }) {
     onSimpan(jenis, { ...awal, isi, penanggung_jawab: pj, tenggat, kutipan, detik })
   }
 
-  const kelasInput = 'mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm'
   return (
-    <form onSubmit={simpan} className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/50 p-3">
-      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-        <label className="block text-xs font-medium text-slate-600">
+    <form onSubmit={simpan} className="space-y-3 rounded-xl border border-ungu/30 bg-lavender/60 p-3.5 sm:p-4">
+      <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
+        <label className={KELAS_LABEL}>
           Isi poin (bahasa Indonesia)
-          <textarea autoFocus rows={2} value={isi} onChange={(e) => setIsi(e.target.value)} className={kelasInput} />
+          <textarea autoFocus rows={2} value={isi} onChange={(e) => setIsi(e.target.value)} className={KELAS_INPUT} />
         </label>
-        <label className="block text-xs font-medium text-slate-600">
+        <label className={KELAS_LABEL}>
           Jenis
-          <select value={jenis} onChange={(e) => setJenis(e.target.value)} className={kelasInput}>
+          <select value={jenis} onChange={(e) => setJenis(e.target.value)} className={KELAS_INPUT}>
             {BAGIAN.map((b) => (
               <option key={b.kunci} value={b.kunci}>
                 {b.judul}
@@ -50,42 +53,69 @@ function FormPoin({ awal, jenisAwal, posisiAudio, onSimpan, onBatal }) {
         </label>
       </div>
       {jenis === 'tugas' && (
-        <div className="grid gap-2 sm:grid-cols-2">
-          <label className="block text-xs font-medium text-slate-600">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className={KELAS_LABEL}>
             Penanggung jawab
-            <input value={pj} onChange={(e) => setPj(e.target.value)} className={kelasInput} />
+            <input value={pj} onChange={(e) => setPj(e.target.value)} className={KELAS_INPUT} />
           </label>
-          <label className="block text-xs font-medium text-slate-600">
+          <label className={KELAS_LABEL}>
             Tenggat
-            <input value={tenggat} onChange={(e) => setTenggat(e.target.value)} className={kelasInput} />
+            <input value={tenggat} onChange={(e) => setTenggat(e.target.value)} className={KELAS_INPUT} />
           </label>
         </div>
       )}
-      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-        <label className="block text-xs font-medium text-slate-600">
+      <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
+        <label className={KELAS_LABEL}>
           Kutipan dari transkrip (bahasa asli, opsional)
-          <textarea rows={2} value={kutipan} onChange={(e) => setKutipan(e.target.value)} className={kelasInput} />
+          <textarea rows={3} value={kutipan} onChange={(e) => setKutipan(e.target.value)} className={KELAS_INPUT} />
         </label>
-        <div className="text-xs font-medium text-slate-600">
-          Menit rekaman
-          <input value={menit} onChange={(e) => setMenit(e.target.value)} className={`${kelasInput} w-28 font-mono`} />
+        <div>
+          <label className={KELAS_LABEL}>
+            Menit rekaman
+            <input value={menit} onChange={(e) => setMenit(e.target.value)} className={`${KELAS_INPUT} font-mono`} />
+          </label>
           <button
             type="button"
             onClick={() => setMenit(formatMenit(posisiAudio()))}
-            className="mt-1 block text-xs font-normal text-blue-700 hover:underline"
+            className="mt-1.5 text-ket font-semibold text-ungu underline-offset-2 hover:underline"
           >
             Pakai posisi audio saat ini
           </button>
         </div>
       </div>
-      {error && <p className="text-xs text-red-700">{error}</p>}
-      <div className="flex gap-2">
-        <button className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">Simpan</button>
-        <button type="button" onClick={onBatal} className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-white">
+      {error && (
+        <p role="alert" className="flex items-center gap-1.5 text-ket font-semibold text-merah">
+          <TriangleAlert aria-hidden className="size-4" />
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Tombol type="submit" ukuran="sm" ikon={Check}>
+          Simpan
+        </Tombol>
+        <Tombol varian="sekunder" ukuran="sm" onClick={onBatal}>
           Batal
-        </button>
+        </Tombol>
       </div>
     </form>
+  )
+}
+
+function StatusSimpan({ status }) {
+  if (!status) return null
+  const gagal = status.startsWith('Gagal')
+  const sedang = status === 'Menyimpan...'
+  const Ikon = gagal ? TriangleAlert : sedang ? LoaderCircle : Check
+  return (
+    <p
+      role={gagal ? 'alert' : 'status'}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-ket font-semibold ${
+        gagal ? 'bg-merah-latar text-merah' : sedang ? 'bg-lavender text-ungu-tua' : 'bg-hijau/10 text-hijau'
+      }`}
+    >
+      <Ikon aria-hidden className={`size-3.5 ${sedang ? 'motion-safe:animate-spin' : ''}`} />
+      {status}
+    </p>
   )
 }
 
@@ -123,23 +153,28 @@ export default function NotulenEditor({ rapatId, isi, onBerubah, onLompat, posis
   }
 
   return (
-    <div className="space-y-5">
-      {status && <p className={`text-xs ${status.startsWith('Gagal') ? 'text-red-700' : 'text-slate-500'}`}>{status}</p>}
-      <section>
-        <div className="mb-1 flex items-center gap-3">
-          <h3 className="font-semibold">Ringkasan</h3>
-          {!sunting && (
-            <button
-              onClick={() => {
-                setRingkasan(isi.ringkasan)
-                setSunting({ ringkasan: true })
-              }}
-              className="text-xs text-blue-700 hover:underline"
-            >
-              Edit
-            </button>
-          )}
-        </div>
+    <div className="space-y-7">
+      <StatusSimpan status={status} />
+      <section className="rounded-xl bg-lavender/60 p-4">
+        <JudulBagian
+          kunci="ringkasan"
+          judul="Ringkasan"
+          aksi={
+            !sunting && (
+              <Tombol
+                varian="hantu"
+                ukuran="xs"
+                ikon={Pencil}
+                onClick={() => {
+                  setRingkasan(isi.ringkasan)
+                  setSunting({ ringkasan: true })
+                }}
+              >
+                Edit
+              </Tombol>
+            )
+          }
+        />
         {sunting?.ringkasan ? (
           <div className="space-y-2">
             <textarea
@@ -147,33 +182,29 @@ export default function NotulenEditor({ rapatId, isi, onBerubah, onLompat, posis
               rows={5}
               value={ringkasan}
               onChange={(e) => setRingkasan(e.target.value)}
-              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+              aria-label="Ringkasan"
+              className={KELAS_INPUT}
             />
-            <div className="flex gap-2">
-              <button
-                onClick={() => simpanIsi({ ...isi, ringkasan })}
-                className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
-              >
+            <div className="flex flex-wrap gap-2">
+              <Tombol ukuran="sm" ikon={Check} onClick={() => simpanIsi({ ...isi, ringkasan })}>
                 Simpan
-              </button>
-              <button onClick={() => setSunting(null)} className="rounded border border-slate-300 px-3 py-1.5 text-sm">
+              </Tombol>
+              <Tombol varian="sekunder" ukuran="sm" onClick={() => setSunting(null)}>
                 Batal
-              </button>
+              </Tombol>
             </div>
           </div>
         ) : (
-          <p className="text-sm leading-relaxed whitespace-pre-line text-slate-700">{isi.ringkasan}</p>
+          <p className="text-isi leading-relaxed whitespace-pre-line text-ungu-gelap">{isi.ringkasan}</p>
         )}
       </section>
 
       {BAGIAN.map(({ kunci, judul, satuan }) => (
         <section key={kunci}>
-          <h3 className="font-semibold">
-            {judul} <span className="text-sm font-normal text-slate-500">({isi[kunci]?.length || 0})</span>
-          </h3>
-          <ul className="divide-y divide-slate-100">
+          <JudulBagian kunci={kunci} judul={judul} jumlah={isi[kunci]?.length || 0} />
+          <ul className="space-y-3">
             {(isi[kunci] || []).map((p) => (
-              <li key={p.id} className="py-3">
+              <li key={p.id}>
                 {sunting?.id === p.id ? (
                   <FormPoin
                     awal={p}
@@ -190,12 +221,12 @@ export default function NotulenEditor({ rapatId, isi, onBerubah, onLompat, posis
                     aksi={
                       !sunting && (
                         <>
-                          <button onClick={() => setSunting({ kunci, id: p.id })} className="text-blue-700 hover:underline">
+                          <Tombol varian="hantu" ukuran="xs" ikon={Pencil} onClick={() => setSunting({ kunci, id: p.id })}>
                             Edit
-                          </button>
-                          <button onClick={() => hapusPoin(kunci, p.id)} className="text-red-700 hover:underline">
+                          </Tombol>
+                          <Tombol varian="hantu-bahaya" ukuran="xs" ikon={Trash2} onClick={() => hapusPoin(kunci, p.id)}>
                             Hapus
-                          </button>
+                          </Tombol>
                         </>
                       )
                     }
@@ -205,17 +236,24 @@ export default function NotulenEditor({ rapatId, isi, onBerubah, onLompat, posis
             ))}
           </ul>
           {sunting?.kunci === kunci && sunting.id === null ? (
-            <FormPoin
-              awal={{ detik: posisiAudio() }}
-              jenisAwal={kunci}
-              posisiAudio={posisiAudio}
-              onSimpan={(kunciBaru, poin) => simpanPoin(kunci, null, kunciBaru, poin)}
-              onBatal={() => setSunting(null)}
-            />
+            <div className="mt-3">
+              <FormPoin
+                awal={{ detik: posisiAudio() }}
+                jenisAwal={kunci}
+                posisiAudio={posisiAudio}
+                onSimpan={(kunciBaru, poin) => simpanPoin(kunci, null, kunciBaru, poin)}
+                onBatal={() => setSunting(null)}
+              />
+            </div>
           ) : (
             !sunting && (
-              <button onClick={() => setSunting({ kunci, id: null })} className="mt-1 text-sm text-blue-700 hover:underline">
-                + Tambah {satuan}
+              <button
+                type="button"
+                onClick={() => setSunting({ kunci, id: null })}
+                className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-lavender-garis px-3 py-2.5 text-ket font-semibold text-ungu hover:border-ungu hover:bg-lavender/50"
+              >
+                <Plus aria-hidden className="size-4" />
+                Tambah {satuan}
               </button>
             )
           )}

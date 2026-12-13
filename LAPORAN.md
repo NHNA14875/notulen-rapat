@@ -16,6 +16,7 @@
 | 6b | Fleksibel untuk di-deploy | SELESAI (STT Groq, login, mode produksi, DEPLOY.md; Docker hanya diperiksa sintaksnya) |
 | + | Tambahan: login opsional (`AUTH_AKTIF`, bawaan `false`) | SELESAI |
 | 7 | Alat pengujian | SELESAI (alat dan panduan; data uji dan penilaian menunggu tim) |
+| + | Tambahan: redesain UI (palet PPT, nama tampilan "Notulen Berbukti") | SELESAI (murni tampilan; semua uji lama lulus) |
 | 8 | Laporan akhir teknis | BELUM |
 | 9 | Versi HP (PWA, rekam dari HP, APK) | BELUM (dikerjakan setelah uji akhir dan Fase 8) |
 
@@ -1005,3 +1006,124 @@ Keputusan:
    - Gejala: bila percobaan ulang gagal, jawaban lama yang benar diganti entri galat.
    - Solusi: jawaban lama dipertahankan dan skrip memberi tahu. Ada test-nya.
 
+---
+
+## Tambahan — Redesain UI   Status: SELESAI
+Dikerjakan dari `PROMPT_REDESAIN_UI.md`. Ini murni perubahan tampilan. API, alur, dan pencatatan waktu RQ2 (`useWaktuKoreksi`, waktu tampil chat) tidak diubah.
+
+Yang dibuat:
+- **Token warna di `frontend/src/index.css`** (`@theme` Tailwind v4). Isinya palet PPT: ungu gelap `#261C45`, ungu utama `#5B47A0`, ungu tua `#352D4D`, lavender `#E9E4F4`, garis lavender `#CBC3E0`, kuning `#FFC24D`, hijau `#1F7A54`, merah `#B3361E` di atas `#FBE7E2`, dan latar `#F7F6FA`. Token ini juga memuat ukuran teks (judul 26, subjudul 19, isi 15, keterangan 13 px), radius kartu 14 px, dan bayangan lembut.
+- **Font Inter disimpan di aplikasi sendiri** (`@fontsource-variable/inter`), tanpa CDN. Ikon memakai `lucide-react`.
+- **Komponen dasar baru** di `components/Dasar.jsx` dan `ui.js`:
+  - tombol utama (ungu), aksen (kuning), sekunder (garis), bahaya, dan hantu, masing-masing dengan keadaan hover, cincin fokus, dan nonaktif;
+  - kartu, lencana, kotak pesan, kerangka memuat (*skeleton*), keadaan kosong, dan toast;
+  - motif **gelombang suara**: batang ungu dengan 3–4 batang kuning di tengah. Motif ini dipakai di logo, favicon, keadaan kosong, indikator memuat/progres, dan halaman Masuk. Animasinya mati bila `prefers-reduced-motion`.
+- **Header** ungu gelap berisi logo gelombang dan nama **"Notulen Berbukti"**. Menu yang aktif berwarna kuning. Di HP, menu pindah ke baris kedua.
+- **Halaman**
+  - **Daftar rapat:** kartu per rapat dengan ikon, tanggal, jenis, durasi, dan bahasa. Rapat yang sedang diproses punya bilah progres mini, dan setiap status punya lencana berwarna berbeda. Tersedia juga kerangka memuat dan keadaan kosong.
+  - **Formulir unggah:** area seret-dan-lepas yang menampilkan nama dan ukuran file. Kartu **Pemakaian LLM hari ini** punya bilah progres terhadap batas harian: ungu, lalu kuning mulai 80%, dan merah di 100%.
+  - **Halaman rapat:** kartu kepala dengan meta rapat, lalu **stepper transkripsi → indeks → notulen**. Pemutar audio menempel di atas layar.
+    - Poin notulen ditampilkan sebagai kartu dengan ikon ✓ hijau atau ⚠ merah. Kutipan dicetak miring dengan garis kiri ungu, dan chip ▶ menit bisa diklik.
+    - Chip "diedit", "ditambah notulis", dan "Juga disebut di m:ss" tetap ada.
+    - Editor punya tombol **Setujui** kuning yang menonjol. Transkrip memberi sorotan kuning dan garis kiri pada segmen yang sedang diputar. Tab Transkrip dan Tanya rapat ini tetap ada.
+  - **Chat:** pertanyaan tampil di kanan (ungu) dan jawaban di kiri (lavender). Sumber tampil sebagai chip. Jawaban tanpa sumber diberi kotak peringatan merah yang jelas, dan ada indikator gelombang "Mencari di rekaman...".
+  - **Masuk** (bila `AUTH_AKTIF=true`): latar ungu gelap dengan motif gelombang.
+  - **404:** keadaan kosong dengan tombol kembali.
+- `alert()` diganti **toast**. Dialog konfirmasi `confirm()` sebelum menghapus atau menyusun ulang tetap dipakai.
+- `backend/tests/manual/tangkap_layar_ui.py` mengambil tangkapan layar semua halaman dan keadaan di desktop dan HP. Skrip ini **tanpa kuota LLM**. Rinciannya ada di bawah.
+
+Cara mencoba:
+```powershell
+cd frontend; npm install; npm run build; cd ..
+cd backend
+.\.venv\Scripts\python.exe -m tests.manual.tangkap_layar_ui          # → data\screenshot-ui\ (46 PNG)
+.\.venv\Scripts\python.exe -m tests.manual.tangkap_layar_ui --server-saja   # server salinan dummy di port 8014 untuk uji UI lain
+```
+
+Tangkapan layar: **`data/screenshot-ui/`** (tidak di-commit karena `data/` bersifat pribadi).
+- Ada 23 adegan, masing-masing di desktop 1366 px (`desktop_*.png`) dan HP 390 px (`hp_*.png`).
+- Daftar adegan:
+  - daftar rapat, termasuk keadaan memuat, kosong, galat unggah tanpa file, dan file sudah dipilih;
+  - halaman rapat: memuat, draf, menit disorot, edit poin, chat, chat sedang mencari, dan disetujui (dengan toast);
+  - lima tahap proses: menunggu, transkripsi, indeks, menyusun, dan gagal;
+  - toast indeks ulang;
+  - tanya semua rapat, terisi dan kosong;
+  - halaman Masuk, termasuk saat sandi salah;
+  - halaman 404.
+- Datanya hanya rapat **dummy** #1, disalin ke `DATA_DIR` sementara (data asli tidak berubah). Server berjalan dalam mode produksi dengan `AUTH_AKTIF=false` di port 8014.
+- Keadaan lain dibuat dengan **respons tiruan** lewat `page.route`:
+  - status rapat yang diubah, dan rapat tambahan berjudul "dummy - ...";
+  - riwayat chat dari rekaman respons asli di `uji_ui_chat.py`, ditambah satu jawaban tanpa sumber yang teksnya ditandai "(jawaban tiruan untuk tangkapan layar)";
+  - angka pemakaian token yang ditandai "groq (angka tiruan)" di layar;
+  - pesan gagal yang ditandai "(Contoh tiruan)".
+  
+  Angka di tangkapan layar ini **bukan hasil uji**.
+
+Hasil uji (semua tanpa kuota Groq; pemakaian Groq tetap 0 token):
+
+| Uji | Hasil |
+|---|---|
+| `pytest -q` (backend) | **180 passed** |
+| `npm run lint` | 0 error, 1 peringatan lama (`set-state-in-effect` di `DetailRapat.jsx`, sudah ada sebelum redesain) |
+| `npm run build` | berhasil (JS 328 kB, gzip 102 kB; font Inter woff2 per subset bahasa) |
+| `tests.manual.uji_e2e_login` (produksi, dengan dan tanpa login) | **32/32** |
+| `tests.e2e.uji_ui_notulen` di salinan dummy | **12/12**, termasuk waktu aktif notulis yang tetap tercatat (+31 detik selama ±25 detik aktivitas), statistik koreksi, dan unduh DOCX/PDF |
+| `tests.e2e.uji_ui_chat --tiruan` di salinan dummy | **8/8** |
+| `tests.manual.tangkap_layar_ui` | **47/47**: 46 tangkapan tanpa geser horizontal (`scrollWidth` ≤ 1366 dan ≤ 390) dan tanpa error JavaScript |
+| Pemeriksaan visual | ke-46 tangkapan dibuka dan diperiksa satu per satu; temuan dan perbaikannya ada di bagian Masalah |
+
+Kontras teks (WCAG, dihitung dari nilai hex, termasuk warna transparan yang dicampur dengan latarnya):
+
+| Pasangan | Rasio | Target |
+|---|---|---|
+| ungu di putih / di latar / di lavender | 7,36 / 6,84 / 5,91 | ≥ 4,5 |
+| ungu tua di putih / di lavender | 12,85 / 10,32 | ≥ 4,5 |
+| ungu gelap di kuning (Setujui, menu aktif, lencana) | 9,80 | ≥ 4,5 |
+| hijau di lencana hijau 10% | 4,62 | ≥ 4,5 |
+| merah di merah muda (perlu diperiksa, galat) | 5,09 | ≥ 4,5 |
+| merah di putih (tombol Hapus) | 6,06 | ≥ 4,5 |
+| menit ungu di sorotan kuning 25% | 6,53 | ≥ 4,5 |
+| placeholder input (ungu tua 75%) | 5,81 | ≥ 4,5 |
+| garis kolom isian (ungu tua 60%) di putih | 3,76 | ≥ 3 (komponen UI) |
+
+Hijau di atas lavender (4,25) gagal AA, jadi kombinasi itu tidak dipakai. Garis lavender hanya dipakai sebagai hiasan, tidak sebagai batas kolom isian.
+
+Keputusan:
+- **Nama tampilan "Notulen Berbukti"** sesuai prompt. Judul tab menjadi `<halaman> · Notulen Berbukti`. Nama proyek di README tetap.
+- **Stepper diturunkan dari data yang sudah ada**, tanpa mengubah API:
+  - selama indeks dibuat, backend masih berstatus `transkripsi` (progres 100) sampai `diindeks` terisi;
+  - indeks yang tidak ada setelah rapat selesai ditampilkan "Tidak tersedia".
+- **Nama aksesibel baru.** Simbol "▶" dan "+" tidak lagi menjadi bagian nama tombol, karena tidak terbaca oleh pembaca layar:
+  - chip menit bernama "Putar menit 1:16";
+  - chip sumber chat bernama "Sumber: <judul>, menit 1:16";
+  - tombol tambah bernama "Tambah keputusan" (sebelumnya "+ Tambah keputusan").
+- **Kait uji berupa atribut `data-*`, bukan kelas warna:** `li[data-aktif="true"]` untuk segmen transkrip yang disorot, `[data-jawaban]` untuk gelembung jawaban, `[data-info-proses]` untuk info proses notulen, dan `[data-tahap]`/`[data-keadaan]` untuk stepper. Selektor di `uji_ui_notulen.py`, `uji_ui_chat.py`, dan `uji_e2e_browser.py` disesuaikan dengan nama-nama ini.
+- **Chip sumber chat menampilkan menit lebih dulu** ("menit 1:41 · judul rapat"), dan judulnya boleh membungkus ke baris berikutnya. Dengan begitu menit tidak pernah terpotong di HP.
+- **Penanganan galat yang dulu tidak tampil sekarang muncul sebagai toast**, misalnya bila "Proses ulang" atau "Indeks ulang" gagal karena jaringan. Ini satu-satunya perubahan perilaku, dan hanya menyangkut pesan.
+- Keadaan kosong chat diberi judul "Belum ada pertanyaan", supaya tidak ada dua heading "Tanya semua rapat" di satu halaman.
+
+### Masalah
+1. Validasi bawaan browser menahan kirim formulir tanpa judul
+   - Gejala: adegan "unggah tanpa file" tidak menampilkan pesan "Pilih file rekaman dulu."
+   - Penyebab (pasti): kolom judul wajib diisi, jadi browser menahan kirim sebelum kode memeriksa file. Ini perilaku lama yang benar; urutan langkah di skrip saya yang salah.
+   - Solusi: skrip mengisi judul dulu, baru menekan Unggah.
+2. Dua heading "Tanya semua rapat"
+   - Gejala: `strict mode violation`, karena keadaan kosong chat memakai judul yang sama dengan h1 halaman. `uji_e2e_browser.py` juga akan gagal saat riwayat chat kosong.
+   - Solusi: judul keadaan kosong diganti "Belum ada pertanyaan".
+3. Temuan dari pemeriksaan visual tangkapan layar, semua sudah diperbaiki lalu difoto ulang:
+   - teks di dalam kolom isian tebal karena ikut `font-semibold` dari label → `font-normal`;
+   - chip sumber di HP terpotong sehingga menitnya hilang → menit didahulukan dan judul boleh membungkus;
+   - judul rapat panjang di daftar terpotong satu baris → maksimal 2 baris;
+   - saat transkrip belum ada, kartu Notulen hanya mengisi kolom kiri → selebar penuh. Kartu pengganti Notulen juga tidak lagi meregang setinggi panel transkrip;
+   - jarak baris judul rapat dua baris di HP terlalu lebar → `leading-tight`;
+   - nilai tenggat yang panjang membungkus janggal di samping labelnya → teks dibuat mengalir;
+   - kolom kutipan di editor terlalu pendek → 3 baris;
+   - jarak berlebih di bawah kerangka memuat;
+   - gelombang latar halaman Masuk di HP hanya tampak sebagai potongan di tepi kartu → dipindah utuh ke bawah kartu;
+   - placeholder kontrasnya 3,76 → 5,81, dan garis kolom isian 2,88 → 3,76 (syarat komponen UI 3:1).
+4. Artefak tangkapan layar, bukan cacat UI: pemutar audio dan toast yang menempel ikut terfoto di tengah halaman pada foto satu halaman penuh, tombol tampak gelap karena kursor masih di atasnya, dan gulir halus transkrip belum selesai saat difoto. Solusi di skrip: halaman digulir ke atas sebelum foto penuh, kursor dipindah, dan skrip menunggu gulir selesai.
+5. Langkah yang tidak dijalankan:
+   - Langkah "dummy" dan "latihan" di `uji_e2e_browser.py` memakai LLM, jadi tidak dijalankan; selektornya saja yang disesuaikan.
+   - Langkah "seluler" juga tidak dijalankan. Skrip itu terpaku ke port 5173/8000 yang sedang dipakai server dev dengan data asli, dan membuka halaman notulen di sana akan mencatat waktu buka pada rapat latihan.
+   - Penggantinya: `tangkap_layar_ui.py` memeriksa lebar 390 px di semua halaman dan klik menit di HP pada salinan dummy.
+6. **Temuan di luar cakupan (tidak diubah):** tanggal bawaan formulir unggah memakai tanggal UTC (`toISOString`). Akibatnya, antara pukul 00.00 dan 07.00 WIB, yang terisi adalah tanggal kemarin; di tangkapan layar tertulis 13/12/2026 padahal sudah 14 Desember. Ini perilaku lama. Saya tidak mengubahnya karena prompt redesain melarang perubahan fungsi. Perbaikannya satu baris (memakai tanggal lokal), bila Hanif setuju.

@@ -1,5 +1,97 @@
 @import "tailwindcss";
 
-body {
-  @apply bg-slate-50 text-slate-800;
+/*
+ * Token desain "Notulen Berbukti" — palet dari presentasi (PPT research canvas).
+ * Ubah warna di sini saja; semua komponen memakai kelas Tailwind dari token ini
+ * (bg-ungu, text-ungu-gelap, border-lavender-garis, ...). Variasi terang/gelap dibuat dengan
+ * opasitas token yang sama (mis. bg-hijau/10), bukan warna baru.
+ */
+@theme {
+  --font-sans: "Inter Variable", Inter, "Segoe UI", Arial, system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
+
+  --color-ungu-gelap: #261c45; /* header, teks utama, latar halaman Masuk */
+  --color-ungu: #5b47a0; /* tombol utama, tautan, ikon, tab aktif, chip menit */
+  --color-ungu-tua: #352d4d; /* teks sekunder */
+  --color-lavender: #e9e4f4; /* latar kartu/panel */
+  --color-lavender-garis: #cbc3e0; /* border, pemisah */
+  --color-kuning: #ffc24d; /* aksen: highlight, badge penting, Setujui, menu aktif */
+  --color-hijau: #1f7a54; /* terbukti */
+  --color-merah: #b3361e; /* perlu diperiksa, error */
+  --color-merah-latar: #fbe7e2;
+  --color-latar: #f7f6fa; /* latar halaman */
+
+  /* Hierarki: judul 26 px, subjudul 19 px, isi 15 px, keterangan 13 px */
+  --text-judul: 1.625rem;
+  --text-judul--line-height: 1.25;
+  --text-subjudul: 1.1875rem;
+  --text-subjudul--line-height: 1.35;
+  --text-isi: 0.9375rem;
+  --text-isi--line-height: 1.6;
+  --text-ket: 0.8125rem;
+  --text-ket--line-height: 1.45;
+
+  --radius-kartu: 14px;
+  --shadow-kartu: 0 1px 2px rgb(38 28 69 / 0.05), 0 6px 20px -8px rgb(38 28 69 / 0.12);
+  --shadow-melayang: 0 10px 30px -10px rgb(38 28 69 / 0.35);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-latar font-sans text-isi text-ungu-gelap antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-bold tracking-tight;
+  }
+  ::selection {
+    @apply bg-kuning text-ungu-gelap;
+  }
+  /* Fokus keyboard selalu terlihat */
+  :where(a, button, input, select, textarea, summary, audio, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-ungu);
+    outline-offset: 2px;
+  }
+  .di-gelap :where(a, button):focus-visible {
+    outline-color: var(--color-kuning);
+  }
+  audio {
+    color-scheme: light;
+    accent-color: var(--color-ungu);
+  }
+}
+
+/* Motif gelombang suara: bar bergerak halus saat sistem bekerja */
+@keyframes gelombang {
+  0%,
+  100% {
+    transform: scaleY(0.4);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+.gelombang-animasi rect {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gelombang 1.2s ease-in-out infinite;
+}
+@keyframes toast-masuk {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.toast-masuk {
+  animation: toast-masuk 0.18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gelombang-animasi rect,
+  .toast-masuk {
+    animation: none;
+  }
 }

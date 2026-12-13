@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import '@fontsource-variable/inter' // font di-bundel bersama aplikasi (tanpa CDN)
 import './index.css'
 import App from './App.jsx'
 

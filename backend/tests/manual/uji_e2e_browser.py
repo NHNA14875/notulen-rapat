@@ -71,9 +71,9 @@ def klik_menit_cek(page, tombol, label):
     t_audio = page.evaluate("document.querySelector('audio').currentTime")
     m, s = teks.split(":")[-2:]
     target = int(m) * 60 + int(s)
-    aktif = page.locator("li.bg-yellow-100")
+    aktif = page.locator('li[data-aktif="true"]')
     terlihat = page.evaluate("""() => {
-        const li = document.querySelector('li.bg-yellow-100'); if (!li) return null;
+        const li = document.querySelector('li[data-aktif="true"]'); if (!li) return null;
         const ul = li.parentElement; const a = li.getBoundingClientRect(), b = ul.getBoundingClientRect();
         return a.top >= b.top - 1 && a.bottom <= b.bottom + 1; }""")
     y1 = page.evaluate("window.scrollY")
@@ -86,7 +86,7 @@ def klik_menit_cek(page, tombol, label):
 def alur_dummy(page):
     page.goto(BASE + "/")
     expect(page.get_by_role("heading", name="Daftar rapat")).to_be_visible()
-    cek("judul tab daftar", page.title() == "Daftar rapat · Notulen Rapat", page.title())
+    cek("judul tab daftar", page.title() == "Daftar rapat · Notulen Berbukti", page.title())
     page.screenshot(path=OUT / "01_daftar.png", full_page=True)
 
     page.get_by_placeholder("Contoh: Rapat persiapan seminar").fill("Uji e2e Fase 6 (dummy)")
@@ -123,7 +123,7 @@ def alur_dummy(page):
     expect(notulen.get_by_text("Tersimpan")).to_be_visible(timeout=15000)
     cek("edit poin tersimpan", notulen.get_by_text(isi_baru).count() == 1)
     # Tambah tugas
-    notulen.get_by_role("button", name="+ Tambah tugas").click()
+    notulen.get_by_role("button", name="Tambah tugas").click()
     f = notulen.locator("form")
     f.locator("textarea").first.fill("Tugas tambahan uji e2e (dummy)")
     f.locator("input").nth(0).fill("Notulis dummy")
@@ -158,9 +158,9 @@ def alur_dummy(page):
     page.get_by_placeholder("Tulis pertanyaan...").fill("Berapa anggaran maksimal untuk acara ini?")
     page.get_by_role("button", name="Kirim").click()
     expect(page.get_by_text("Dijawab dalam")).to_be_visible(timeout=120000)
-    jawaban = page.locator("div.bg-slate-100 p.whitespace-pre-line").last.inner_text()
+    jawaban = page.locator("[data-jawaban] p.whitespace-pre-line").last.inner_text()
     cek("chat rapat ini menjawab", len(jawaban) > 0, jawaban[:120])
-    sumber = page.get_by_role("button", name="menit")
+    sumber = page.get_by_role("button", name="Sumber:")
     cek("jawaban chat bersumber", sumber.count() > 0, f"{sumber.count()} sumber")
     if sumber.count():
         teks = sumber.first.inner_text()
@@ -175,13 +175,13 @@ def alur_dummy(page):
     # Chat semua rapat → klik sumber membuka rapat di menit itu
     page.get_by_role("link", name="Tanya semua rapat").click()
     expect(page.get_by_role("heading", name="Tanya semua rapat")).to_be_visible()
-    expect(page).to_have_title("Tanya semua rapat · Notulen Rapat")
+    expect(page).to_have_title("Tanya semua rapat · Notulen Berbukti")
     cek("judul tab chat", True, page.title())
     page.get_by_placeholder("Tulis pertanyaan...").fill("Siapa yang bertugas merevisi rincian anggaran seminar?")
     page.get_by_role("button", name="Kirim").click()
     expect(page.get_by_text("Dijawab dalam").last).to_be_visible(timeout=120000)
     page.screenshot(path=OUT / "06_chat_semua.png", full_page=True)
-    sumber = page.get_by_role("button", name="menit")
+    sumber = page.get_by_role("button", name="Sumber:")
     cek("chat semua rapat bersumber (judul + menit)", sumber.count() > 0,
         sumber.first.inner_text() if sumber.count() else "")
     if sumber.count():
@@ -217,7 +217,7 @@ def alur_latihan(page):
     cek("latihan: susun ulang notulen", r["status"] == "selesai", f"{dt:.0f} s; {r['pesan']}")
     page.wait_for_timeout(3000)
     expect(notulen.get_by_role("button", name="Setujui")).to_be_visible(timeout=20000)
-    info = notulen.locator("p.text-slate-400").first.inner_text() if notulen.locator("p.text-slate-400").count() else ""
+    info = notulen.locator("[data-info-proses]").first.inner_text() if notulen.locator("[data-info-proses]").count() else ""
     cek("latihan: info pemecahan/penggabungan/token tampil", "token" in info, info)
     gabung = notulen.locator("details summary")
     cek("latihan: poin digabung ditampilkan", True, f"{gabung.count()} poin punya 'Juga disebut di'")

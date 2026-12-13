@@ -1,42 +1,70 @@
+import { Clock, Play, Send, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, formatMenit } from '../api.js'
+import { Gelombang, KeadaanKosong, KotakPesan } from './Dasar.jsx'
 
 function Sumber({ s, tampilkanJudul, onSumber }) {
+  const menit = formatMenit(s.detik)
   return (
-    <li className="text-xs">
-      <button
-        type="button"
-        onClick={() => onSumber(s)}
-        className="rounded bg-white px-1.5 py-0.5 font-medium text-blue-700 shadow-sm ring-1 ring-slate-200 hover:bg-blue-50"
-        title="Putar rekaman dari menit ini"
-      >
-        ▶ {tampilkanJudul ? `${s.judul} · ` : ''}menit {formatMenit(s.detik)}
-      </button>
-      {s.status !== 'terbukti' && <span className="ml-1 text-red-700">(kutipan tidak terverifikasi)</span>}
-      <p className="mt-0.5 text-slate-500 italic">“{s.kutipan}”</p>
+    <li className="space-y-1">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <button
+          type="button"
+          onClick={() => onSumber(s)}
+          aria-label={`Sumber: ${tampilkanJudul ? `${s.judul}, ` : ''}menit ${menit}`}
+          title="Putar rekaman dari menit ini"
+          className="inline-flex max-w-full items-start gap-1.5 rounded-xl bg-white px-2.5 py-1 text-left text-ket font-semibold text-ungu shadow-sm ring-1 ring-ungu/30 hover:bg-ungu hover:text-white"
+        >
+          <Play aria-hidden className="mt-[3px] size-3 shrink-0 fill-current" />
+          {/* Menit lebih dulu agar tidak pernah terpotong; judul rapat boleh membungkus ke baris berikutnya */}
+          <span className="min-w-0 break-words">
+            <span className="whitespace-nowrap">menit {menit}</span>
+            {tampilkanJudul && <span className="font-medium"> · {s.judul}</span>}
+          </span>
+        </button>
+        {s.status !== 'terbukti' && <span className="text-ket font-semibold text-merah">(kutipan tidak terverifikasi)</span>}
+      </div>
+      <p className="border-l-2 border-ungu/40 pl-2.5 text-ket break-words text-ungu-tua italic">“{s.kutipan}”</p>
     </li>
   )
 }
 
 function Jawaban({ h, tampilkanJudul, onSumber }) {
   return (
-    <div className="max-w-[90%] space-y-2 rounded-lg rounded-tl-none bg-slate-100 px-3 py-2 text-sm">
-      <p className="whitespace-pre-line">{h.jawaban}</p>
-      {h.tanpa_sumber && (
-        <p className="text-xs text-red-700">
-          Peringatan: jawaban ini tidak didukung kutipan rekaman yang terverifikasi. Periksa sendiri di rekaman.
-        </p>
-      )}
-      {h.sumber?.length > 0 && (
-        <ul className="space-y-1.5 border-t border-slate-200 pt-2">
-          {h.sumber.map((s, i) => (
-            <Sumber key={i} s={s} tampilkanJudul={tampilkanJudul} onSumber={onSumber} />
-          ))}
-        </ul>
-      )}
-      {h.waktu_tampil_detik != null && (
-        <p className="text-[11px] text-slate-400">Dijawab dalam {h.waktu_tampil_detik.toFixed(1)} detik</p>
-      )}
+    <div className="flex items-start gap-2">
+      <span aria-hidden className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-ungu-gelap">
+        <Gelombang varian="logo" gelap className="h-3.5" />
+      </span>
+      <div
+        data-jawaban
+        className="max-w-[calc(100%-2.5rem)] min-w-0 space-y-3 rounded-2xl rounded-tl-md bg-lavender px-4 py-3 text-isi sm:max-w-[88%]"
+      >
+        <p className="break-words whitespace-pre-line">{h.jawaban}</p>
+        {h.tanpa_sumber && (
+          <KotakPesan nada="galat" ikon={TriangleAlert}>
+            <p>
+              <b>Peringatan: tanpa sumber.</b> Jawaban ini tidak didukung kutipan rekaman yang terverifikasi. Periksa sendiri di
+              rekaman.
+            </p>
+          </KotakPesan>
+        )}
+        {h.sumber?.length > 0 && (
+          <div className="space-y-2 border-t border-lavender-garis pt-2.5">
+            <p className="text-[12px] font-semibold tracking-wide text-ungu-tua uppercase">Sumber</p>
+            <ul className="space-y-2.5">
+              {h.sumber.map((s, i) => (
+                <Sumber key={i} s={s} tampilkanJudul={tampilkanJudul} onSumber={onSumber} />
+              ))}
+            </ul>
+          </div>
+        )}
+        {h.waktu_tampil_detik != null && (
+          <p className="inline-flex items-center gap-1 text-[12px] text-ungu-tua">
+            <Clock aria-hidden className="size-3.5" />
+            Dijawab dalam {h.waktu_tampil_detik.toFixed(1)} detik
+          </p>
+        )}
+      </div>
     </div>
   )
 }
@@ -108,22 +136,30 @@ export default function ChatPanel({ rapatId = null, onSumber, kelasTinggi = 'h-[
 
   return (
     <div className="flex flex-col">
-      <div className={`${kelasTinggi} space-y-3 overflow-y-auto p-3`}>
+      <div className={`${kelasTinggi} space-y-5 overflow-x-hidden overflow-y-auto bg-white p-3 sm:p-4`}>
         {riwayat.length === 0 && (
-          <p className="text-sm text-slate-500">
+          <KeadaanKosong judul="Belum ada pertanyaan" className="py-6">
             Tanyakan apa saja tentang {rapatId == null ? 'semua rapat' : 'rapat ini'}, misalnya “Apa saja keputusan
             rapat?” atau “Siapa yang bertugas menyiapkan konsumsi?”. Jawaban selalu menyertakan menit rekaman.
-          </p>
+          </KeadaanKosong>
         )}
         {riwayat.map((h, i) => (
-          <div key={h.id ?? `s${i}`} className="space-y-2">
+          <div key={h.id ?? `s${i}`} className="space-y-3">
             <div className="flex justify-end">
-              <p className="max-w-[85%] rounded-lg rounded-tr-none bg-blue-600 px-3 py-2 text-sm text-white">
+              <p className="max-w-[88%] rounded-2xl rounded-tr-md bg-ungu px-4 py-2.5 text-isi break-words text-white">
                 {h.pertanyaan}
               </p>
             </div>
             {h.sementara ? (
-              <p className="text-sm text-slate-500">Mencari di rekaman... {detikTunggu > 0 && `(${detikTunggu} detik)`}</p>
+              <div className="flex items-center gap-2" role="status">
+                <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-ungu-gelap">
+                  <Gelombang varian="logo" gelap animasi className="h-3.5" />
+                </span>
+                <p className="inline-flex items-center gap-2 rounded-2xl rounded-tl-md bg-lavender px-4 py-2.5 text-isi text-ungu-tua">
+                  <Gelombang varian="progres" animasi className="h-4" />
+                  Mencari di rekaman... {detikTunggu > 0 && `(${detikTunggu} detik)`}
+                </p>
+              </div>
             ) : (
               <Jawaban h={h} tampilkanJudul={rapatId == null} onSumber={onSumber} />
             )}
@@ -131,19 +167,28 @@ export default function ChatPanel({ rapatId = null, onSumber, kelasTinggi = 'h-[
         ))}
         <div ref={bawah} />
       </div>
-      {error && <p className="px-3 text-sm text-red-700">{error}</p>}
-      <form onSubmit={kirim} className="flex gap-2 border-t border-slate-200 p-3">
+      {error && (
+        <div className="px-3 pb-1 sm:px-4">
+          <KotakPesan nada="galat" role="alert">
+            {error}
+          </KotakPesan>
+        </div>
+      )}
+      <form onSubmit={kirim} className="flex gap-2 border-t border-lavender-garis bg-latar p-3 sm:p-4">
         <input
           value={teks}
           onChange={(e) => setTeks(e.target.value)}
           placeholder="Tulis pertanyaan..."
-          className="min-w-0 flex-1 rounded border border-slate-300 px-3 py-2 text-sm"
+          aria-label="Pertanyaan"
+          className="min-w-0 flex-1 rounded-full border border-ungu-tua/50 bg-white px-4 py-2.5 text-isi placeholder:text-ungu-tua/60 focus:border-ungu focus:ring-2 focus:ring-ungu/25 focus:outline-none"
         />
         <button
+          type="submit"
           disabled={menunggu || !teks.trim()}
-          className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          className="inline-flex shrink-0 items-center gap-2 rounded-full bg-ungu px-4 py-2.5 text-isi font-semibold text-white shadow-sm hover:bg-ungu-gelap disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-ungu"
         >
-          Kirim
+          <Send aria-hidden className="size-4" />
+          <span className="sr-only sm:not-sr-only">Kirim</span>
         </button>
       </form>
     </div>

@@ -120,7 +120,7 @@ def main() -> None:
         log = log_terakhir(a.rapat)
         cek("jawaban tampil dan menyebut angka anggaran",
             "6.500.000" in page.locator("main").inner_text(), f"({log['jawaban']!r})")
-        cek("sumber terverifikasi tampil", page.get_by_role("button", name="▶ menit 1:16").count() == 1
+        cek("sumber terverifikasi tampil", page.get_by_role("button", name="Sumber: menit 1:16").count() == 1
             if a.tiruan else any(s["status"] == "terbukti" for s in log["sumber"]))
         cek("waktu tampil dilaporkan ke server", log.get("waktu_tampil_detik") is not None
             and log["waktu_tampil_detik"] >= (0 if a.tiruan else log["waktu_server_detik"]),
@@ -139,7 +139,7 @@ def main() -> None:
         expect(page.get_by_text("Dijawab dalam").last).to_be_visible(timeout=BATAS_MS)
         log = log_terakhir(None)
         cek("chat semua rapat menjawab dengan sumber + judul rapat", "Budi" in log["jawaban"] and log["sumber"]
-            and page.get_by_role("button", name=f"▶ {log['sumber'][-1]['judul']} · menit").count() >= 1,
+            and page.get_by_role("button", name=f"Sumber: {log['sumber'][-1]['judul']}, menit").count() >= 1,
             f"({log['jawaban']!r})")
         page.screenshot(path=keluar / "chat_2_semua.png", full_page=True)
         page.locator("button", has_text="menit").last.click()

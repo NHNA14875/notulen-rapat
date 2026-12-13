@@ -47,11 +47,11 @@ def main() -> None:
         cek("dibuka_pertama_pada tercatat saat halaman dibuka", n["dibuka_pertama_pada"] is not None)
 
         # Klik menit → audio lompat dan transkrip disorot
-        panel.get_by_role("button", name="▶ 1:16").first.click()
+        panel.get_by_role("button", name="Putar menit 1:16").first.click()
         time.sleep(0.8)
         posisi = page.evaluate("document.querySelector('audio').currentTime")
         cek("klik ▶ 1:16 memindahkan audio", 75.5 < posisi < 78, f"(currentTime={posisi:.2f})")
-        sorot = page.locator("li.bg-yellow-100")
+        sorot = page.locator('li[data-aktif="true"]')
         cek("transkrip menyorot segmen yang sama", "Kita sepakati anggaran" in sorot.inner_text())
 
         # Edit penanggung jawab tugas
@@ -70,8 +70,8 @@ def main() -> None:
         cek("hapus poin", True)
 
         # Tambah keputusan; menit diambil dari posisi audio
-        panel.get_by_role("button", name="▶ 1:56").first.click()
-        panel.get_by_role("button", name="+ Tambah keputusan").click()
+        panel.get_by_role("button", name="Putar menit 1:56").first.click()
+        panel.get_by_role("button", name="Tambah keputusan").click()
         form = panel.locator("form")
         form.get_by_label("Isi poin (bahasa Indonesia)").fill("Keputusan tambahan dari uji UI (dummy)")
         form.get_by_label("Kutipan dari transkrip (bahasa asli, opsional)").fill("Setuju, kita pakai Google Form saja.")

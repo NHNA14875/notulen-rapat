@@ -65,6 +65,12 @@ export function formatDurasi(detik) {
   return m > 0 ? `${m} menit ${s} detik` : `${s} detik`
 }
 
+// "2026-12-14" → "14 Desember 2026" (teks lain dikembalikan apa adanya)
+export function formatTanggal(tanggal) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal || '')) return tanggal || '-'
+  return new Date(`${tanggal}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
 export function formatWaktu(iso) {
   if (!iso) return '-'
   return new Date(iso).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })
