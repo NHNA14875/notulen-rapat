@@ -12,17 +12,19 @@
 | 5 | Chatbot tanya jawab | SELESAI (uji UI dengan LLM sungguhan dilakukan di Fase 6, memakai Groq) |
 | + | Tambahan: LLM lewat Groq (`LLM_PROVIDER=groq`) | SELESAI |
 | 6 | Integrasi dan perapian | SELESAI |
+| + | Tambahan: uji reasoning medium vs low + cek batas Groq (14 Desember) | SELESAI (rekomendasi: tetap `low`) |
 | 6b | Fleksibel untuk di-deploy | PERSIAPAN (struktur disiapkan sejak Fase 4) |
 | 7 | Alat pengujian | BELUM |
 | 8 | Laporan akhir teknis | BELUM |
 
 ## BUTUH TINDAKAN HANIF
 
-1. **Rencana kuota uji akhir (Groq `openai/gpt-oss-120b`, reasoning low, 2 hari, ≤ ±150 ribu token/hari).**
+1. **Rencana kuota uji akhir (Groq `openai/gpt-oss-120b`, reasoning low, 2 hari, ≤ ±150 ribu token/hari).** Reasoning `low` sudah final setelah uji medium 14 Desember (lihat bagian terakhir laporan); `.env` tidak perlu diubah.
    - Perkiraan kebutuhan dari ukuran Fase 6: notulen ±10 ribu token per rapat 15 menit (±20 ribu untuk 30 menit) dan ±2,5 ribu per pertanyaan chatbot. Untuk 12 rekaman + 30 pertanyaan totalnya **±195–315 ribu token**. Dua hari × 150 ribu cukup bila rata-rata rekaman ±15–22 menit; bila lebih panjang, siapkan hari ke-3.
    - Saran urutan: hari 1 unggah ±6–7 rekaman; hari 2 sisa rekaman + 30 pertanyaan.
    - Pantau kartu **Pemakaian LLM hari ini** di halaman daftar rapat. `LLM_BATAS_TOKEN_HARIAN=150000` sudah saya tambahkan ke `.env`. Bila batas tercapai, notulen berstatus *Gagal* dengan pesan jelas; transkrip tetap tersimpan, jadi klik **Proses ulang** keesokan harinya tanpa transkripsi ulang.
-   - Mulailah di hari yang kuotanya masih penuh. Hari ini (13 Desember) sudah terpakai ±123 ribu token, dan kuota Groq pulih bertahap.
+   - Mulailah di hari yang kuotanya masih penuh. **Jangan mulai pada 14 Desember**: hari itu sudah terpakai ±115 ribu token untuk uji medium vs low.
+   - Batas token per menit (8.000) dan permintaan per hari (1.000) sudah dicek dari header pada 14 Desember dan tidak berubah. Batas **token per hari** tidak dikirim lewat header. Sebelum hari uji pertama, buka https://console.groq.com/settings/limits (perlu login) dan pastikan TPD `openai/gpt-oss-120b` masih ±200 ribu. Lalu jalankan `cd backend; .\.venv\Scripts\python.exe -m tests.manual.cek_batas_groq` (±100 token) untuk melihat batas per menit/hari terbaru.
    - Kirim pertanyaan chatbot dengan jeda ±15 detik agar waktu jawaban (RQ2) tidak ikut menunggu batas token per menit.
 2. `.env` memakai `LLM_PROVIDER=groq`. `GEMINI_API_KEY` dan `GEMINI_MODEL` sudah tidak ada, jadi Gemini baru bisa dipakai lagi setelah keduanya diisi ulang. Untuk uji akhir dengan Groq, tidak perlu tindakan.
 3. (Untuk Fase 6b) **Docker belum terpasang.** Agar Dockerfile/docker-compose bisa diuji di laptop ini, pasang Docker Desktop (butuh hak admin + restart): `winget install -e --id Docker.DockerDesktop`. WSL2 sudah tersedia. Tanpa Docker, file Docker tetap saya buat, tetapi hanya bisa diperiksa tanpa dijalankan.
@@ -586,6 +588,7 @@ Keputusan:
   - Dengan `low`, **kategori** keputusan/tugas berubah-ubah antar-run pada rekaman yang sama: K1 tepat di 4 dari 6 run low, T1 di 2 dari 6. Informasinya hampir selalu tetap tercatat, tetapi sebagai poin penting.
   - Satu run `medium` (dengan prompt lama) menangkap K1 dan T1 sekaligus, tetapi memakai ±28% token lebih banyak. Ini hanya 1 run, jadi belum bisa disimpulkan.
   - Jika ingin mencoba: `GROQ_REASONING_EFFORT=medium` di `.env`. Seluruh uji akhir tetap harus memakai satu pengaturan yang sama.
+  - **Sudah diuji 14 Desember** (bagian "Tambahan — Uji reasoning medium vs low"): medium tidak disarankan. `low` dipakai untuk uji akhir.
 - **Prompt dikunci di v4** untuk menghemat kuota. Variasi antar-run lebih besar daripada perbaikan prompt yang tersisa, jadi iterasi tambahan dengan satu rekaman latihan tidak lagi informatif.
 - **Batas harian aplikasi bersifat lunak**: permintaan yang sudah berjalan diselesaikan, jadi totalnya bisa sedikit melewati batas, paling banyak sebesar satu notulen. Hari kalender memakai jam lokal laptop. Kuota Groq sendiri (200.000 token/hari) pulih bertahap, bukan tengah malam.
 
@@ -616,3 +619,91 @@ Keputusan:
   - Chatbot: 30 pertanyaan × ±2,5 ribu = ±75 ribu.
   - Total ±195–315 ribu token, ditambah percobaan ulang.
 - Solusi yang dibutuhkan: lihat BUTUH TINDAKAN HANIF nomor 1.
+
+---
+
+## Tambahan — Uji reasoning medium vs low pada rekaman latihan (14 Desember)   Status: SELESAI
+Yang dibuat:
+- `backend/tests/manual/cek_batas_groq.py`: cek batas akun Groq terbaru dari header respons dengan 1 permintaan mini (±100 token), ditambah info model dari `GET /models` (gratis). API key tidak dicetak, ID organisasi disensor.
+- `GroqProvider` sekarang juga menyimpan waktu pulih dari header di `info_batas`: `pulih_permintaan_hari` (`x-ratelimit-reset-requests`) dan `pulih_token_menit` (`x-ratelimit-reset-tokens`).
+- Hasil run tersimpan di `data/uji_llm/20261214-*_latihan-v4-*.json` (tidak di-commit). Label file: low-c = `latihan-v4-low-3`, medium-2 diulang = `latihan-v4-medium-2b`. low-a = `20261213-190728_latihan-prompt4-low.json`, low-b = notulen rapat 2 di database.
+
+Cara mencoba:
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m tests.manual.cek_batas_groq     # ±100 token
+# Memakai kuota besar (medium: 16–83 ribu token per run):
+.\.venv\Scripts\python.exe -m tests.manual.uji_llm_nyata --rapat 2 --reasoning medium --tanpa-chat --label latihan-v4-medium
+```
+
+Hasil uji:
+
+**Cek batas Groq** (14 Desember, 00.33 WIB, sebelum uji):
+
+| Sumber | Hasil |
+|---|---|
+| `x-ratelimit-limit-requests` (permintaan per hari) | **1.000**, tidak berubah |
+| `x-ratelimit-limit-tokens` (token per menit) | **8.000**, tidak berubah |
+| `x-ratelimit-remaining-requests` | 999 sebelum uji, 977 sesudah uji. Selisih 23 sama persis dengan jumlah permintaan yang **berhasil** (1 cek + 22 notulen). 37 permintaan yang ditolak (413/429, ditambah 1× 400) tidak mengurangi sisa harian |
+| `x-ratelimit-reset-requests` | 1m26,4s (sisa 999) dan 33m7,2s (sisa 977), keduanya tepat (1.000 − sisa) × 86,4 detik. Selama 17 menit uji, sisa tidak bertambah, jadi cara pemulihannya belum bisa dipastikan dari header |
+| Token per hari (TPD) | **Tidak dikirim lewat header.** Halaman https://console.groq.com/docs/rate-limits menulis TPD 200K untuk `gpt-oss-120b`, tetapi tabel yang terbaca kemungkinan tabel paket Developer, jadi angka akun gratis belum terverifikasi (lihat BUTUH TINDAKAN HANIF nomor 1). Halaman itu tidak menyebut perubahan batas pada 14 Desember |
+| `GET /models/openai/gpt-oss-120b` | aktif, konteks 131.072 token, keluaran maks 65.536 |
+
+**Uji reasoning** (prompt v4, rekaman latihan 15:06 / 140 segmen, Groq `gpt-oss-120b`, alur yang sama dengan aplikasi: pemecahan, penggabungan, verifikasi):
+- Acuannya sama seperti Fase 6, yaitu hasil saya membaca transkrip, **bukan kunci jawaban manusia**, dan bukan angka penelitian: K1, K2, K3 (keputusan) dan T1 (tugas).
+- Dinilai pada momen keputusan (menit 10–11): ✓ = kategori benar, *poin penting* = tercatat tetapi kategorinya salah, – = tidak tercatat. Usulan yang sama di menit 6–7 tidak dihitung, karena itu masih usulan, bukan keputusannya.
+
+| Run | K1 | K2 | K3 | T1 | Tugas prosedural (salah) | Poin | Bagian | Permintaan (ditolak) | Token (penalaran) | Waktu |
+|---|---|---|---|---|---|---|---|---|---|---|
+| low-a (13 Des, skrip) | ✓ | poin penting | poin penting | poin penting | 0 | 25 | 2 | 5 (2) | 10.103 (536) | 51,1 s |
+| low-b (13 Des, aplikasi) | ✓ | poin penting | poin penting | ✓ | 0 | 22 | 2 | 5 (2) | 9.584 (525) | 33,7 s |
+| low-c (14 Des) | ✓ | poin penting | – | poin penting | 0 | 19 | 2 | 5 (2) | 9.480 (690) | 51,0 s |
+| medium-1 | ✓ | – | – | ✓ | 1 | 21 | 2 | 7 (4) | 15.798 (6.611) | 101,1 s |
+| medium-2 | **GAGAL** | | | | | – | dipecah ulang sampai 2.000 karakter | 9 (8) | 7.152 (3.722) | 105,9 s |
+| medium-2 diulang | ✓ | – | poin penting | ✓ | 2 | 43 | 8 | 38 (23) | **82.655** (33.216) | **588,1 s** |
+
+| Ringkasan | low (3 run) | medium (3 percobaan, 2 berhasil) |
+|---|---|---|
+| K1 sebagai keputusan | 3/3 | 2/2 |
+| T1 sebagai tugas | 1/3 | 2/2 |
+| K2 dan K3 sebagai keputusan | 0/6 | 0/4 |
+| Acuan tercatat di momen keputusan (kategori apa pun) | **11/12** | 5/8 |
+| Acuan dengan kategori benar | 4/12 | 4/8 |
+| Tugas prosedural yang salah | 0 | 3 |
+| Token per notulen | 9.480–10.103 | 15.798–82.655 (1,7–8,7× low) |
+| Waktu per notulen | 34–51 s | 101–588 s |
+| Gagal | 0/3 | 1/3 |
+
+Temuan:
+- **Medium lebih stabil hanya untuk T1.** K2 dan K3 tetap tidak pernah menjadi keputusan. K2 bahkan tidak tercatat sama sekali di momen keputusan pada kedua run medium. Pola ini sama dengan run medium prompt lama pada 13 Desember (T1 benar, K2 terlewat, ada tugas prosedural).
+- **Medium menambah tugas prosedural** di setiap run, misalnya membacakan notulensi, menyampaikan laporan, atau menyampaikan kendala. Di uji akhir, poin seperti ini terhitung sebagai **poin salah** (RQ1).
+- **Medium terlalu mahal dan tidak stabil untuk batas akun gratis (8.000 token/menit).**
+  - Medium menghasilkan rata-rata ±2.800–4.750 token keluaran per permintaan yang berhasil, sebagian besar penalaran. Low ±800, dengan penalaran hanya ±500–700 token per notulen.
+  - Groq memperkirakan ukuran setiap permintaan sebelum diproses ("Requested"). Untuk medium, perkiraannya 6.000–9.074 token, sering di atas batas per menit, sehingga ditolak 413.
+  - Aplikasi lalu memecah transkrip ulang (12.000 → 6.000 → 3.000 → 2.000 karakter), tetapi perkiraannya hampir tidak turun (9.074 → 8.605 → 8.510). Artinya, yang besar adalah perkiraan keluaran, bukan transkripnya.
+  - Setiap pemecahan ulang mengerjakan semua bagian dari awal, sehingga tokennya menumpuk sampai 82.655 untuk rekaman 15 menit.
+- **Low hari ini tetap normal**: perkiraan Groq 4.103–6.700 token, tanpa 413, ukuran sama dengan 13 Desember.
+
+Keputusan:
+- **Rekomendasi pengaturan final: `GROQ_REASONING_EFFORT=low`**, dan chatbot ikut `low` (`GROQ_REASONING_EFFORT_CHAT` dibiarkan kosong). `.env` sekarang sudah begitu, jadi tidak ada yang perlu diubah. Alasannya:
+  1. **Kuota**: dengan medium, 12 rekaman 15–30 menit butuh paling sedikit ±190–380 ribu token hanya untuk notulen, dan bisa jauh lebih besar bila terjadi pemecahan ulang. Ini tidak muat di rencana 2 hari × 150 ribu.
+  2. **RQ2**: waktu proses medium 101–588 detik dan tidak bisa diperkirakan, sedangkan low 34–51 detik.
+  3. **RQ1**: keuntungan medium (T1) diimbangi kerugiannya (K2 hilang, tugas prosedural salah). Low hampir selalu mencatat informasinya (11/12); kelemahannya ada di kategori.
+- **Konsekuensi untuk Fase 7**: metrik RQ1 dipisah menjadi "poin tercatat (apa pun kategorinya)" dan "kategori benar", supaya kelemahan kategori low terlihat jujur tanpa menutupi kelengkapannya.
+- **Run medium ke-4 tidak dijalankan.** Medium sudah dicoba 3 kali sesuai permintaan (2 berhasil, 1 gagal). Pemakaian hari itu sudah ±115 ribu token, dan satu run medium bisa memakan 16–83 ribu, sehingga bisa melewati batas 150 ribu/hari. Hasil run ke-4 juga tidak akan mengubah rekomendasi, karena masalah kuota dan waktu medium tetap ada apa pun hasil kategorinya.
+- **Satu run low tambahan (low-c, 9.480 token)** dijalankan supaya pembanding low juga 3 run dengan prompt v4, sekaligus memastikan low tetap lancar hari itu.
+
+### Masalah
+- Gejala: medium-2 gagal dengan pesan `Batas token Groq per menit tercapai (8.000 token/menit)… (sudah dicoba 5 kali)`.
+  - Sebelumnya terjadi 3× `413 Request too large … Limit 8000, Requested 9074` (lalu 8.605 dan 8.510) dan 4× 429 TPM.
+  - Ada juga 1× `400 json_validate_failed: … expected object, but got array`. Model mengeluarkan array JSON walaupun strict aktif; Groq menolaknya dan aplikasi mengulang otomatis.
+- Penyebab:
+  - (pasti) Perkiraan Groq untuk satu permintaan medium mendekati atau melebihi 8.000 token/menit, sehingga setiap permintaan butuh jendela satu menit yang hampir kosong.
+  - (dugaan) Groq ikut memperkirakan token keluaran, dan perkiraan itu besar untuk medium. Cara hitungnya tidak didokumentasikan.
+- Sudah dicoba: 1) mengulang medium-2 setelah jendela per menit kosong → berhasil, tetapi 82.655 token dan 588 detik.
+- Solusi yang dipakai: tetap `low`. Kode pemecahan tidak diubah karena masalah ini hanya muncul pada medium.
+- Perbaikan yang mungkin (belum dikerjakan, tidak perlu selama memakai low):
+  - hentikan pemecahan ulang bila perkiraan 413 hampir tidak turun;
+  - simpan hasil bagian yang sudah selesai agar tidak dikerjakan ulang.
+
+Pemakaian kuota Groq 14 Desember (uji ini): **115.085 token** di `data/penggunaan_llm.jsonl` (59 permintaan, termasuk yang ditolak), ditambah ±100 token cek header. Rinciannya: medium-1 15.798, medium-2 gagal 7.152, medium-2 diulang 82.655, low-c 9.480.

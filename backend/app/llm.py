@@ -424,6 +424,11 @@ class GroqProvider(LLMProvider):
                             ("batas_token_menit", "x-ratelimit-limit-tokens")):
             if headers.get(kunci, "").isdigit():
                 self.info_batas[nama] = int(headers[kunci])
+        # Waktu pulih (mis. "2m59.56s" / "7.66s"), berguna untuk merencanakan uji berikutnya
+        for nama, kunci in (("pulih_permintaan_hari", "x-ratelimit-reset-requests"),
+                            ("pulih_token_menit", "x-ratelimit-reset-tokens")):
+            if headers.get(kunci):
+                self.info_batas[nama] = headers[kunci]
 
     def _panggil(self, system: str, prompt: str, response_format: Optional[dict] = None) -> str:
         import httpx
