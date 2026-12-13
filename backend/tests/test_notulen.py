@@ -5,6 +5,8 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.bantuan import masuk
+
 from app import stt
 from app.audio import cari_ffmpeg
 from app.llm import GeminiProvider, LLMError, _terjemahkan_error_gemini, panggil_dengan_retry
@@ -193,6 +195,7 @@ def test_llm_gagal_lalu_proses_ulang_tanpa_transkripsi_ulang(tmp_path, monkeypat
     monkeypatch.setattr(stt, "transkripsi", stt_palsu)
     llm_palsu.error = LLMError("Kuota Gemini habis (429). (sudah dicoba 5 kali)", bisa_diulang=True)
     with TestClient(app) as client:
+        masuk(client)
         with open(mp3, "rb") as f:
             rid = client.post("/api/rapat", files={"file": ("dummy.mp3", f)},
                               data={"judul": "dummy", "jenis": "kampus"}).json()["id"]

@@ -1,0 +1,26 @@
+# Rahasia dan data pribadi tidak boleh masuk image
+.env
+.env.*
+!.env.example
+data/
+eval/hasil/
+*.mp3
+*.wav
+*.m4a
+*.webm
+*.ogg
+*.flac
+*.mp4
+
+# Tidak dibutuhkan di image
+.git
+.vscode
+**/node_modules
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+backend/.venv
+backend/tests
+frontend/dist
+eval/
+*.pptx

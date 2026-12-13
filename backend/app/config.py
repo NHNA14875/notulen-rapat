@@ -85,3 +85,16 @@ CHUNK_OVERLAP_DETIK = _float("CHUNK_OVERLAP_DETIK", 10.0)
 PEMANASAN_EMBEDDING = _bool("PEMANASAN_EMBEDDING", True)
 
 FORMAT_AUDIO = {".mp3", ".wav", ".m4a", ".webm"}
+
+# --- Mode, login, dan deploy (Fase 6b) ---
+# dev = backend + Vite terpisah (run_dev.ps1); produksi = frontend hasil build dilayani FastAPI di satu port
+APP_MODE = os.getenv("APP_MODE", "dev").strip().lower()
+PRODUKSI = APP_MODE in ("produksi", "production", "prod")
+# Kunci rahasia untuk HMAC token sesi. Wajib di produksi; di dev dibuat otomatis di DATA_DIR/.secret_key
+SECRET_KEY = os.getenv("SECRET_KEY", "").strip()
+# Cookie sesi hanya dikirim lewat HTTPS. Bawaan: aktif di produksi
+COOKIE_SECURE = _bool("COOKIE_SECURE", PRODUKSI)
+SESI_HARI = _float("SESI_HARI", 7.0)  # lama sesi login
+# Asal (origin) lain yang boleh memanggil API dengan cookie, dipisah koma. Kosong = hanya asal yang sama
+CORS_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
+FRONTEND_DIST = Path(os.getenv("FRONTEND_DIST", "").strip() or ROOT_DIR / "frontend" / "dist")

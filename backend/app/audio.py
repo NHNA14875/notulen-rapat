@@ -47,6 +47,21 @@ def ke_wav_16k(sumber: Path, tujuan: Path) -> float:
     return durasi_wav(tujuan)
 
 
+def ke_flac(sumber: Path, tujuan: Path, mulai: float | None = None, durasi: float | None = None) -> None:
+    """FLAC 16 kHz mono (lossless, ±setengah ukuran WAV) untuk STT cloud. Bisa memotong [mulai, mulai+durasi]."""
+    potong = []
+    if mulai is not None:
+        potong += ["-ss", f"{mulai:.3f}"]
+    if durasi is not None:
+        potong += ["-t", f"{durasi:.3f}"]
+    perintah = [cari_ffmpeg(), "-y", "-hide_banner", "-loglevel", "error", *potong, "-i", str(sumber),
+                "-vn", "-ac", "1", "-ar", "16000", "-c:a", "flac", str(tujuan)]
+    hasil = subprocess.run(perintah, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if hasil.returncode != 0 or not tujuan.exists():
+        pesan = (hasil.stderr or "").strip().splitlines()[-3:]
+        raise AudioError("Gagal membuat FLAC untuk STT cloud: " + " | ".join(pesan))
+
+
 def durasi_wav(path: Path) -> float:
     with wave.open(str(path), "rb") as w:
         return w.getnframes() / float(w.getframerate())

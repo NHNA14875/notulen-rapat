@@ -6,6 +6,8 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.bantuan import masuk
+
 from app import chatbot, indeks, stt
 from app.audio import cari_ffmpeg
 from app.llm import LLMError
@@ -111,6 +113,7 @@ def dua_rapat(tmp_path, monkeypatch):
     monkeypatch.setattr(stt, "transkripsi", lambda path_wav, progres=lambda p: None: stt.HasilTranskripsi(
         segmen=[dict(s) for s in next(teks)], bahasa="id", durasi_detik=2.0, model="palsu", device="cpu"))
     with TestClient(app) as client:
+        masuk(client)
         ids = []
         for judul in ("Rapat seminar dummy", "Rapat futsal dummy"):
             with open(mp3, "rb") as f:

@@ -7,6 +7,8 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.bantuan import masuk
+
 from app import stt
 from app.audio import cari_ffmpeg
 from app.routes_notulen import NotulenEdit, statistik_koreksi, terapkan_edit
@@ -100,6 +102,7 @@ def klien_dengan_notulen(tmp_path, monkeypatch, llm_palsu):
         segmen=[dict(s) for s in SEGMEN], bahasa="id", durasi_detik=2.0, model="palsu", device="cpu"))
     llm_palsu.jawaban = [JAWABAN_DUMMY]
     with TestClient(app) as client:
+        masuk(client)
         with open(mp3, "rb") as f:
             rid = client.post("/api/rapat", files={"file": ("dummy.mp3", f)},
                               data={"judul": "Rapat dummy “uji” ekspor", "tanggal": "2026-02-27",

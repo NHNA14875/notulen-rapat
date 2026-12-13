@@ -87,6 +87,24 @@ class ChatLog(SQLModel, table=True):
     dibuat_pada: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
+class Pengguna(SQLModel, table=True):
+    """Akun login (Fase 6b). Dibuat lewat `python -m app.akun tambah <username>`."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    username: str = Field(index=True, unique=True)  # huruf kecil
+    hash_sandi: str  # scrypt$n$r$p$garam$hash (lihat auth.py); sandi asli tidak pernah disimpan
+    aktif: bool = True
+    dibuat_pada: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class Sesi(SQLModel, table=True):
+    """Sesi login. Cookie hanya berisi token acak; database hanya menyimpan HMAC token itu."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    token_hash: str = Field(index=True, unique=True)
+    pengguna_id: int = Field(index=True, foreign_key="pengguna.id")
+    dibuat_pada: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    kedaluwarsa_pada: datetime
+
+
 def sebagai_utc(dt: Optional[datetime]) -> Optional[datetime]:
     """SQLite mengembalikan datetime tanpa zona; semua waktu disimpan dalam UTC."""
     if dt is None:

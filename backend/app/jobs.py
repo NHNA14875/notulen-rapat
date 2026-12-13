@@ -99,7 +99,8 @@ def _tahap_transkripsi(rapat_id: int) -> None:
     nama_wav = f"{rapat_id}.wav"
     durasi = ke_wav_16k(sumber, config.AUDIO_DIR / nama_wav)
     _perbarui(rapat_id, path_wav=nama_wav, durasi_detik=durasi,
-              pesan="Memuat model Whisper dan mentranskripsi...")
+              pesan="Mengirim audio ke Groq dan mentranskripsi..." if stt.nama_provider() == "groq"
+              else "Memuat model Whisper dan mentranskripsi...")
     hasil = stt.transkripsi(config.AUDIO_DIR / nama_wav, _pelacak_progres(rapat_id))
     simpan_segmen(rapat_id, hasil.segmen)
     waktu = time.perf_counter() - mulai

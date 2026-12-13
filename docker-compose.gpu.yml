@@ -1,0 +1,19 @@
+# Tambahan untuk server dengan GPU NVIDIA (Whisper lokal di GPU). Dipakai BERSAMA docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+# Syarat di server: driver NVIDIA (RTX 50xx/Blackwell: driver >= 570) + NVIDIA Container Toolkit.
+services:
+  notulen:
+    build:
+      args:
+        TORCH_INDEX: cu128
+    image: notulen-rapat:gpu
+    environment:
+      STT_PROVIDER: local
+      WHISPER_DEVICE: cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

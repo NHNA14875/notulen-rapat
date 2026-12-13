@@ -25,7 +25,15 @@ def test_pilih_provider_lewat_env(monkeypatch):
     monkeypatch.setenv("STT_PROVIDER", "local")
     assert stt.get_stt_provider().nama == "local"
     monkeypatch.setenv("STT_PROVIDER", "groq")
-    with pytest.raises(RuntimeError, match="Fase 6b"):
+    monkeypatch.setenv("GROQ_API_KEY", "kunci-dummy")
+    monkeypatch.setenv("GROQ_STT_MODEL", "")
+    p = stt.get_stt_provider()
+    assert p.nama == "groq" and p.model == "whisper-large-v3-turbo"
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    with pytest.raises(RuntimeError, match="GROQ_API_KEY"):
+        stt.get_stt_provider()
+    monkeypatch.setenv("STT_PROVIDER", "gemini")
+    with pytest.raises(RuntimeError, match="tidak diimplementasikan"):
         stt.get_stt_provider()
     monkeypatch.setenv("STT_PROVIDER", "entah")
     with pytest.raises(RuntimeError, match="tidak dikenal"):

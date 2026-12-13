@@ -6,6 +6,8 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.bantuan import masuk
+
 from app import config, stt
 from app.audio import cari_ffmpeg, durasi_wav, ke_wav_16k
 from app.main import app
@@ -70,6 +72,7 @@ def test_unggah_dan_transkripsi_dengan_stt_palsu(mp3_dummy, monkeypatch):
 
     monkeypatch.setattr(stt, "transkripsi", stt_palsu)
     with TestClient(app) as client:
+        masuk(client)
         with open(mp3_dummy, "rb") as f:
             res = client.post("/api/rapat", files={"file": ("dummy_nada.mp3", f)},
                               data={"judul": "dummy rapat", "tanggal": "2026-01-01",
@@ -92,6 +95,7 @@ def test_unggah_dan_transkripsi_dengan_stt_palsu(mp3_dummy, monkeypatch):
 
 def test_tolak_format_tidak_didukung():
     with TestClient(app) as client:
+        masuk(client)
         res = client.post("/api/rapat", files={"file": ("catatan.txt", b"bukan audio")},
                           data={"judul": "dummy", "jenis": "kampus"})
         assert res.status_code == 400
@@ -99,6 +103,7 @@ def test_tolak_format_tidak_didukung():
 
 def test_status_gagal_bila_audio_rusak():
     with TestClient(app) as client:
+        masuk(client)
         res = client.post("/api/rapat", files={"file": ("rusak.mp3", b"bukan audio sungguhan")},
                           data={"judul": "dummy rusak", "jenis": "lainnya"})
         r = _tunggu(client, res.json()["id"])

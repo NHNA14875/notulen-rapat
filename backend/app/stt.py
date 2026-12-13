@@ -65,21 +65,31 @@ def bahasa_dominan(segmen: list) -> str:
 _provider_lokal = None
 
 
+def nama_provider() -> str:
+    load_dotenv(config.ROOT_DIR / ".env", override=True)
+    return os.getenv("STT_PROVIDER", "local").strip().lower() or "local"
+
+
 def get_stt_provider() -> STTProvider:
     """Membaca ulang .env setiap kali. Provider lokal disimpan agar model Whisper hanya dimuat sekali."""
     global _provider_lokal
-    load_dotenv(config.ROOT_DIR / ".env", override=True)
-    nama = os.getenv("STT_PROVIDER", "local").strip().lower() or "local"
+    nama = nama_provider()
     if nama == "local":
         if _provider_lokal is None:
             from .stt_local import LocalWhisperProvider
 
             _provider_lokal = LocalWhisperProvider()
         return _provider_lokal
-    if nama in ("gemini", "groq"):
-        raise RuntimeError(f"STT_PROVIDER={nama} belum tersedia (dikerjakan di Fase 6b). "
-                           "Pakai STT_PROVIDER=local.")
-    raise RuntimeError(f"STT_PROVIDER '{nama}' tidak dikenal. Pilih local, gemini, atau groq.")
+    if nama == "groq":
+        from .stt_groq import GroqSTTProvider
+
+        return GroqSTTProvider.dari_env()
+    if nama == "gemini":
+        # Keputusan Fase 6b: Gemini tidak dipakai lagi (gratis hanya 20 permintaan/hari, data free tier
+        # dipakai Google). Interface tetap terbuka bila nanti dibutuhkan.
+        raise RuntimeError("STT_PROVIDER=gemini tidak diimplementasikan (lihat LAPORAN Fase 6b). "
+                           "Pakai STT_PROVIDER=local atau groq.")
+    raise RuntimeError(f"STT_PROVIDER '{nama}' tidak dikenal. Pilih local atau groq.")
 
 
 def transkripsi(path_wav: Path, progres: Callable[[float], None] = lambda p: None) -> HasilTranskripsi:

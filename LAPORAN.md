@@ -13,13 +13,14 @@
 | + | Tambahan: LLM lewat Groq (`LLM_PROVIDER=groq`) | SELESAI |
 | 6 | Integrasi dan perapian | SELESAI |
 | + | Tambahan: uji reasoning medium vs low + cek batas Groq (14 Desember) | SELESAI (rekomendasi: tetap `low`) |
-| 6b | Fleksibel untuk di-deploy | PERSIAPAN (struktur disiapkan sejak Fase 4) |
+| 6b | Fleksibel untuk di-deploy | SELESAI (STT Groq, login, mode produksi, DEPLOY.md; Docker hanya diperiksa sintaksnya) |
 | 7 | Alat pengujian | BELUM |
 | 8 | Laporan akhir teknis | BELUM |
+| 9 | Versi HP (PWA, rekam dari HP, APK) | BELUM (dikerjakan setelah uji akhir dan Fase 8) |
 
 ## BUTUH TINDAKAN HANIF
 
-1. **Rencana kuota uji akhir (Groq `openai/gpt-oss-120b`, reasoning low, 2 hari, ≤ ±150 ribu token/hari).** Reasoning `low` sudah final setelah uji medium 14 Desember (lihat bagian terakhir laporan); `.env` tidak perlu diubah.
+1. **Rencana kuota uji akhir (Groq `openai/gpt-oss-120b`, reasoning low, 2 hari, ≤ ±150 ribu token/hari).** Reasoning `low` sudah final (keputusan Hanif 14 Desember, setelah uji medium; lihat bagian "Tambahan — Uji reasoning medium vs low"). `.env` tidak perlu diubah.
    - Perkiraan kebutuhan dari ukuran Fase 6: notulen ±10 ribu token per rapat 15 menit (±20 ribu untuk 30 menit) dan ±2,5 ribu per pertanyaan chatbot. Untuk 12 rekaman + 30 pertanyaan totalnya **±195–315 ribu token**. Dua hari × 150 ribu cukup bila rata-rata rekaman ±15–22 menit; bila lebih panjang, siapkan hari ke-3.
    - Saran urutan: hari 1 unggah ±6–7 rekaman; hari 2 sisa rekaman + 30 pertanyaan.
    - Pantau kartu **Pemakaian LLM hari ini** di halaman daftar rapat. `LLM_BATAS_TOKEN_HARIAN=150000` sudah saya tambahkan ke `.env`. Bila batas tercapai, notulen berstatus *Gagal* dengan pesan jelas; transkrip tetap tersimpan, jadi klik **Proses ulang** keesokan harinya tanpa transkripsi ulang.
@@ -27,7 +28,10 @@
    - Batas token per menit (8.000) dan permintaan per hari (1.000) sudah dicek dari header pada 14 Desember dan tidak berubah. Batas **token per hari** tidak dikirim lewat header. Sebelum hari uji pertama, buka https://console.groq.com/settings/limits (perlu login) dan pastikan TPD `openai/gpt-oss-120b` masih ±200 ribu. Lalu jalankan `cd backend; .\.venv\Scripts\python.exe -m tests.manual.cek_batas_groq` (±100 token) untuk melihat batas per menit/hari terbaru.
    - Kirim pertanyaan chatbot dengan jeda ±15 detik agar waktu jawaban (RQ2) tidak ikut menunggu batas token per menit.
 2. `.env` memakai `LLM_PROVIDER=groq`. `GEMINI_API_KEY` dan `GEMINI_MODEL` sudah tidak ada, jadi Gemini baru bisa dipakai lagi setelah keduanya diisi ulang. Untuk uji akhir dengan Groq, tidak perlu tindakan.
-3. (Untuk Fase 6b) **Docker belum terpasang.** Agar Dockerfile/docker-compose bisa diuji di laptop ini, pasang Docker Desktop (butuh hak admin + restart): `winget install -e --id Docker.DockerDesktop`. WSL2 sudah tersedia. Tanpa Docker, file Docker tetap saya buat, tetapi hanya bisa diperiksa tanpa dijalankan.
+3. **Buat akun login** sebelum memakai aplikasi lagi (sekarang semua halaman wajib masuk). Sandi ditanyakan dan tidak tampil:
+   `cd backend; .\.venv\Scripts\python.exe -m app.akun tambah <username>`. Buat juga akun untuk Dhimas dan Yobby bila mereka ikut memakai aplikasi.
+4. **Hanya bila memakai mode produksi** (`run_prod.ps1`, Cloudflare Tunnel, atau Docker): tambahkan `SECRET_KEY` ke `.env` (minimal 32 karakter). Cara membuatnya ada di `DEPLOY.md` bagian 0.2. Untuk `run_dev.ps1` tidak perlu.
+5. **Docker tidak dipasang (keputusan Hanif).** Dockerfile dan docker-compose hanya diperiksa sintaksnya. Saat deploy ke VPS/server, jalankan `docker compose build` di sana dan kabari saya bila ada error.
 
 ---
 
@@ -707,3 +711,112 @@ Keputusan:
   - simpan hasil bagian yang sudah selesai agar tidak dikerjakan ulang.
 
 Pemakaian kuota Groq 14 Desember (uji ini): **115.085 token** di `data/penggunaan_llm.jsonl` (59 permintaan, termasuk yang ditolak), ditambah ±100 token cek header. Rinciannya: medium-1 15.798, medium-2 gagal 7.152, medium-2 diulang 82.655, low-c 9.480.
+
+## Fase 6b — Fleksibel untuk di-deploy   Status: SELESAI (Docker hanya diperiksa sintaksnya, tidak dijalankan)
+Keputusan final dari Hanif (14 Desember), dicatat di sini dan tidak diubah lagi:
+1. LLM final: **Groq `openai/gpt-oss-120b`, reasoning `low`** (chatbot juga `low`).
+2. **Docker Desktop tidak dipasang.** Dockerfile dan docker-compose (CPU dan GPU) dibuat tanpa dijalankan, cukup diperiksa sintaksnya.
+3. Kuota hari ini ≤ ±10 ribu token Groq. Semua uji yang tidak wajib memanggil API memakai respons tiruan.
+
+Yang dibuat:
+- **STT cloud Groq** (`STT_PROVIDER=groq`, `backend/app/stt_groq.py`, model `whisper-large-v3-turbo`):
+  - Audio diubah ke FLAC 16 kHz mono. Bila lebih dari `GROQ_STT_MAKS_MB` (24 MB ≈ ±15 menit), dipecah per waktu dengan tumpang tindih 5 detik. Setiap segmen hanya diambil dari potongan yang memuat titik tengahnya, jadi tidak ada segmen ganda.
+  - Nama bahasa dari Groq (`Indonesian`) diubah ke kode ISO (`id`).
+  - **Pemulihan celah:** bagian audio ≥ `GROQ_STT_CELAH_DETIK` (8 detik) tanpa segmen dikirim ulang sekali dengan bahasa potongan itu. Kata yang berulang di sambungan dibuang (lihat Masalah).
+  - Segmen dengan `no_speech_prob` > 0,6 dan `avg_logprob` < −1 dibuang (halusinasi di bagian hening).
+  - Error dibedakan: key ditolak (401), model tidak ada (404), file terlalu besar (413), batas per menit (menunggu otomatis ≤ 90 detik), batas detik audio per jam/hari (gagal dengan pesan kapan bisa dicoba lagi), 5xx dan putus koneksi (diulang dengan jeda bertambah). API key tidak pernah masuk pesan error.
+  - Format segmen sama dengan Whisper lokal: `{id, mulai_detik, selesai_detik, teks, bahasa}`.
+- **Login** (`backend/app/auth.py`, `backend/app/akun.py`, `frontend/src/pages/Masuk.jsx`):
+  - Sandi di-hash **scrypt** (pustaka standar Python, garam per akun). Sesi memakai token acak di **cookie `notulen_sesi`** (HttpOnly, SameSite=Lax, `Secure` di produksi). Database hanya menyimpan HMAC token, bukan tokennya.
+  - **Semua endpoint data dan audio wajib login.** Yang terbuka hanya `/api/health` dan `/api/auth/*`.
+  - Blokir sementara 5 menit setelah 5 kali salah sandi per username. Pesan sama untuk username tidak dikenal dan sandi salah, dan waktu jawabnya disamakan.
+  - Akun dibuat oleh pengelola lewat `python -m app.akun tambah|ganti-sandi|hapus|daftar`. Tidak ada halaman pendaftaran.
+  - Frontend: halaman Masuk. Bila sesi habis (401), aplikasi kembali ke halaman Masuk tanpa mengubah alamat, jadi setelah masuk halaman yang tadi dibuka langsung tampil. Nama akun dan tombol **Keluar** ada di header.
+- **Mode produksi** (`APP_MODE=produksi`, `run_prod.ps1`):
+  - Frontend hasil build dilayani FastAPI di **satu port** (aset di `/assets`, alamat lain jatuh ke `index.html`; `api/...` yang tidak dikenal tetap 404 JSON). Akses file di luar folder build ditolak.
+  - `/docs` dan `/openapi.json` dimatikan. Header `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`.
+  - CORS mati kecuali `CORS_ORIGINS` diisi. `SECRET_KEY` wajib (≥ 32 karakter); tanpa itu aplikasi menolak start.
+  - Di dev, `SECRET_KEY` dibuat otomatis di `DATA_DIR/.secret_key`.
+  - `DATA_DIR`, `DATABASE_URL`, `FRONTEND_DIST` dibaca dari `.env`.
+- **Docker**: `Dockerfile` (2 tahap: build frontend `node:24-slim` → `python:3.11-slim` + ffmpeg; `ARG TORCH_INDEX=cpu|cu128`; user non-root; data dan cache model di volume `/data`; HEALTHCHECK), `.dockerignore` (`.env`, `data/`, audio, tes, `eval/` tidak masuk image), `docker-compose.yml` (CPU), `docker-compose.gpu.yml` (tambahan GPU NVIDIA).
+- **`DEPLOY.md`**: (a) laptop + Cloudflare Tunnel, (b) VPS tanpa GPU + STT Groq + Caddy HTTPS, (c) server GPU + NVIDIA Container Toolkit, ditambah pembuatan `SECRET_KEY`, akun, cadangan, pembaruan, dan masalah umum.
+- Alat uji: `tests/test_auth.py` (12), `tests/test_produksi.py` (7), `tests/test_stt_groq.py` (20, semua dengan respons tiruan), `tests/manual/uji_e2e_login.py` (browser, tanpa LLM), `tests/manual/uji_stt_groq.py` (API Groq sungguhan, 0 token LLM), `tests/manual/cek_docker.py`. Test lama ikut masuk lewat `tests/bantuan.py`. Skrip UI lama (`tests/e2e/`, `uji_e2e_browser.py`) membaca `E2E_USER`/`E2E_SANDI`.
+- `CLAUDE.md`: Fase 9 (versi HP: PWA, rekam dari browser HP, opsi APK Capacitor) ditambahkan sesuai permintaan, dikerjakan setelah uji akhir dan Fase 8. `PROMPT_CLAUDE_CODE.md` tidak saya ubah, karena isinya memang sudah berbeda dari `CLAUDE.md` sejak sebelumnya.
+
+Cara mencoba:
+```powershell
+# Buat akun (sandi ditanyakan, tidak tampil)
+cd backend; .\.venv\Scripts\python.exe -m app.akun tambah hanif; cd ..
+# Dev seperti biasa (http://localhost:5173 → halaman Masuk)
+powershell -ExecutionPolicy Bypass -File .\run_dev.ps1
+# Mode produksi satu port (butuh SECRET_KEY di .env; skrip memberi tahu cara membuatnya)
+powershell -ExecutionPolicy Bypass -File .\run_prod.ps1 -Build      # http://127.0.0.1:8000
+# Uji
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q                        # tanpa kuota API
+.\.venv\Scripts\python.exe -m tests.manual.uji_e2e_login       # browser, mode produksi + login, tanpa LLM
+.\.venv\Scripts\python.exe -m tests.manual.cek_docker          # sintaks Docker tanpa Docker
+.\.venv\Scripts\python.exe -m tests.manual.uji_stt_groq --lokal  # STT Groq sungguhan pada audio dummy (detik audio, 0 token LLM)
+```
+Untuk memakai STT Groq di aplikasi: `STT_PROVIDER=groq` di `.env`. `.env` Hanif tidak saya ubah; bawaannya tetap `local` (GPU laptop).
+
+Hasil uji:
+- **pytest: 156 lulus** (39 baru). Frontend: `npm run lint` hanya peringatan lama di `DetailRapat.jsx`, `npm run build` berhasil.
+- **Login dan proteksi endpoint** (`test_auth.py`): setiap endpoint `/api` dari OpenAPI selain yang publik mengembalikan 401 tanpa login (20 endpoint, termasuk audio dan ekspor). Diuji juga: atribut cookie, database hanya berisi HMAC, keluar membuat token lama tidak berlaku, sesi kedaluwarsa, cookie palsu, blokir per username (username lain tidak ikut terblokir), akun nonaktif, alur CLI akun, `SECRET_KEY` wajib di produksi.
+- **Mode produksi** (`test_produksi.py`): satu port + fallback SPA + aset, path traversal ditolak, `/docs` mati, cookie `Secure` + header keamanan, pesan jelas bila frontend belum di-build atau `SECRET_KEY` kosong, CORS hanya untuk origin yang didaftarkan.
+- **Uji browser mode produksi** (`uji_e2e_login.py`, Edge headless, salinan rapat dummy di folder sementara, port 8011): **21/21 cek lulus**.
+  - Alamat langsung `/rapat/N` dilayani; tanpa login tampil halaman Masuk dan API/audio 401; `/docs` tertutup.
+  - Sandi salah memberi pesan jelas dan sandi dikosongkan. Setelah masuk, halaman yang tadi dibuka langsung tampil.
+  - Cookie `httpOnly: true, sameSite: Lax, secure: true` dan tidak terbaca JavaScript.
+  - Audio diputar dengan cookie dan melompat ke menit yang diklik. Setujui lalu unduh DOCX lewat tautan (cookie ikut terkirim).
+  - Muat ulang tetap masuk; sesi dihapus → kembali ke Masuk; Keluar → API 401 dan cookie terhapus. Halaman Masuk di lebar HP 390 px tidak bergeser horizontal; tidak ada error JavaScript.
+- **STT Groq sungguhan** (audio dummy 129,1 detik, naskah TTS sebagai acuan; label `dummy`):
+
+| | Groq (kode final) | Whisper lokal (GPU) |
+|---|---|---|
+| Segmen | 24 | 25 |
+| Waktu | 1,2 detik (±109× real time), 2 permintaan | 12,7 detik (termasuk memuat model) |
+| Akhir segmen terakhir | 127,6 s | 127,6 s |
+| Kemiripan teks dengan naskah (0–100) | 96,2 | 96,6 |
+| Kemiripan Groq vs lokal | 99,4 | |
+
+  - Permintaan pertama berhenti di 114,6 s. Celah 114,6–129,1 s dikirim ulang dengan `language=id` dan menghasilkan 2 segmen; tidak ada kata ganda di sambungan.
+  - Header Groq untuk Whisper: `x-ratelimit-limit-requests` **2.000** permintaan/hari. Batas detik audio per jam/hari (ASH/ASD) tidak dikirim lewat header. Dokumentasi Groq menulis 7.200 detik/jam dan 28.800 detik/hari serta 25 MB per file untuk akun gratis, tetapi seperti TPD LLM, angka itu belum saya verifikasi untuk akun ini.
+- **Docker** (tidak dijalankan, keputusan nomor 2):
+  - `cek_docker.py`: kedua file compose dan gabungannya **valid terhadap skema resmi compose-spec**. Dockerfile diperiksa: instruksi dikenal, bentuk JSON `CMD`/`HEALTHCHECK` benar, variabel yang dipakai sudah dideklarasikan (`ARG`/`ENV`) per tahap, sumber `COPY` ada dan tidak dikecualikan `.dockerignore`, `--from` merujuk tahap yang ada. **HASIL: LULUS.**
+  - Uji negatif pemeriksa: dari 7 kesalahan yang sengaja saya tanam di salinan file, **6 tertangkap**. Yang lolos: nilai `restart` yang salah, karena skema hanya memeriksa tipenya (teks), bukan isinya.
+  - `pip install --dry-run` untuk Linux (`manylinux`, Python 3.11) berhasil menyusun **128 paket** dari `requirements.txt` + torch 2.11.0 `cpu` (torch tetap versi CPU). Wheel torch 2.11.0 `cpu` dan `cu128` untuk Linux cp311 tersedia. Tag `python:3.11-slim` dan `node:24-slim` ada. `package-lock.json` memuat binding native Linux untuk build frontend.
+- **Pemakaian Groq hari ini untuk Fase 6b: 0 token LLM** (semua uji memakai respons tiruan). STT Groq: ±10 permintaan, ±840 detik audio (audio dummy 129 detik, beberapa kali).
+
+Keputusan:
+- **`STT_PROVIDER=gemini` tidak diimplementasikan.** Akun gratis Gemini hanya ±20 permintaan/hari, data akun gratis dipakai Google untuk pelatihan, dan LLM final sudah Groq. Pilihan itu memberi pesan jelas; interface tetap terbuka bila nanti dibutuhkan.
+- **Groq: bahasa per segmen = bahasa per potongan.** Groq hanya mengembalikan satu bahasa per permintaan. Kalimat Inggris di rapat berbahasa Indonesia tetap berlabel `id`, sedangkan Whisper lokal mendeteksi bahasa per segmen. Metrik per bahasa rapat di Fase 7 memakai bahasa rapat dari kunci jawaban, bukan label segmen, jadi tidak terpengaruh. Bila uji akhir memakai Whisper lokal (bawaan `.env` sekarang), label per segmen tetap tersedia.
+- **Cookie, bukan header Authorization**, karena `<audio src>`, tautan unduh DOCX/PDF, dan `navigator.sendBeacon` (pencatatan waktu notulis) tidak bisa mengirim header. CSRF ditahan `SameSite=Lax` (cookie tidak ikut di POST dari situs lain), dan tidak ada endpoint GET yang mengubah data.
+- **scrypt dari pustaka standar**, jadi tidak ada dependensi baru. **Token sesi disimpan sebagai HMAC**, jadi salinan database yang bocor tidak bisa dipakai untuk masuk.
+- **Blokir per username, bukan per IP.** Di balik Cloudflare Tunnel atau reverse proxy, semua permintaan terlihat dari IP yang sama. Risikonya, orang yang tahu username bisa memblokirnya selama 5 menit. Itu bisa diterima untuk aplikasi tim kecil.
+- **Port Docker hanya `127.0.0.1:8000`.** Akses dari internet wajib lewat HTTPS (Caddy atau Cloudflare Tunnel), karena cookie `Secure` tidak terkirim lewat HTTP biasa.
+- **Satu Dockerfile untuk CPU dan GPU** (`ARG TORCH_INDEX`), supaya tidak ada dua resep yang bisa berbeda. Versi GPU adalah file tambahan compose, bukan file terpisah.
+
+### Masalah
+- Gejala: STT Groq **membuang ±14 detik terakhir** audio dummy (3 kalimat Indonesia setelah satu kalimat Inggris). Segmen terakhir berakhir di 114,6 s dari 129,1 s, tanpa error.
+- Penyebab (dugaan): model berhenti setelah pergantian bahasa Inggris → Indonesia di dekat akhir audio. Whisper lokal dengan file yang sama tidak mengalaminya.
+- Sudah dicoba:
+  1) Memecah audio → tetap hilang.
+  2) Mengirim bagian ekor saja (deteksi otomatis) → terdeteksi bahasa Inggris dan kalimat Indonesia tetap hilang.
+  3) Seluruh file dengan `language=id` → tetap berhenti sebelum akhir.
+  4) Bagian ekor dengan `language=id` → ketiga kalimat kembali.
+- Solusi yang dipakai: **deteksi celah tanpa segmen** (≥ 8 detik, di tengah maupun di ujung) lalu kirim ulang bagian itu sekali dengan bahasa potongan tersebut. Segmen tambahan hanya diterima bila titik tengahnya di dalam celah.
+  - Percobaan pertama menghasilkan kata ganda di sambungan ("…for this event." lalu "event. Setuju, …"). Ditambahkan `buang_ulangan` (membuang ≤ 4 kata awal yang sama dengan akhir segmen sebelumnya), lalu diuji ulang dengan API sungguhan: tidak ada kata ganda.
+  - Keterbatasan: pemulihan hanya untuk celah ≥ 8 detik. Kalimat pendek yang hilang di tengah tidak terdeteksi.
+
+- Gejala: menjalankan `hadolint.exe` dan `docker-compose.exe` (biner unduhan untuk memeriksa Docker tanpa Docker Desktop) **ditolak oleh pengaman izin** Claude Code.
+- Penyebab (pasti): biner unduhan dari internet tidak boleh dijalankan tanpa persetujuan.
+- Sudah dicoba: 1) hadolint → ditolak. 2) docker-compose → ditolak. Biner itu langsung saya hapus, dan tidak dicoba ulang.
+- Solusi yang dipakai: pemeriksa Python sendiri (`tests/manual/cek_docker.py`, skema resmi compose-spec + aturan Dockerfile). Keterbatasannya ada di Hasil uji: nilai yang salah tetapi bertipe benar, seperti `restart`, tidak tertangkap. **Kepastian akhir baru ada setelah `docker compose build` dijalankan di mesin yang punya Docker** (VPS/server saat deploy).
+
+- Gejala: setelah login diwajibkan, test lama gagal `401 Silakan masuk terlebih dahulu.`
+- Solusi: `tests/bantuan.py` membuat akun `penguji.dummy` dan login di setiap `TestClient`.
+
+- Gejala: `Datetime values must have timezone information` saat membersihkan sesi kedaluwarsa.
+- Penyebab (pasti): kolom waktu SQLModel versi ini wajib bertimezone.
+- Solusi: perbandingan memakai waktu UTC bertimezone.

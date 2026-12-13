@@ -175,6 +175,22 @@ Setelah saya mengisi data uji dan menjalankan penilaian:
 - Jalankan `hitung_metrik.py`, lalu tulis `eval/HASIL.md` berisi tabel hasil, grafik, temuan utama, dan keterbatasan (suara kurang jelas, bahasa campuran, kunci jawaban subjektif, jumlah data).
 - Hanya laporkan angka dari data asli. Kalau data belum lengkap, tulis bagian mana yang belum lengkap.
 
+### Fase 9 — Versi HP (dikerjakan nanti, setelah uji akhir dan Fase 8)
+Jangan dikerjakan sebelum uji akhir selesai, supaya aplikasi yang diuji tidak berubah di tengah pengujian.
+- **PWA yang bisa di-install di HP**:
+  - manifest (nama, ikon, warna, `display: standalone`) dan service worker;
+  - service worker hanya menyimpan aset aplikasi di cache. Respons `/api`, audio, dan data rapat **tidak** di-cache karena bersifat pribadi dan wajib login;
+  - halaman offline sederhana;
+  - butuh HTTPS (mis. lewat Cloudflare Tunnel, lihat `DEPLOY.md`).
+- **Rekam rapat langsung dari browser HP**:
+  - MediaRecorder (webm/opus; Safari iOS memakai mp4/aac, jadi format `.mp4` perlu diterima backend);
+  - tombol mulai/jeda/selesai, durasi berjalan, dan layar tetap menyala (Wake Lock API);
+  - potongan rekaman disimpan sementara di IndexedDB agar tidak hilang bila tab tertutup atau sinyal putus;
+  - setelah selesai, unggah otomatis (judul, tanggal, jenis rapat) dan coba ulang bila gagal;
+  - tampilkan pengingat untuk meminta izin peserta sebelum merekam.
+- **Opsi build APK dengan Capacitor**: bungkus hasil build frontend, alamat server bisa diatur, izin mikrofon Android, dan panduan build (`npx cap add android`, Android Studio) di `DEPLOY.md`.
+- Uji di HP Android sungguhan (Chrome) dan, bila ada, iPhone (Safari). Laporkan seperti biasa.
+
 ## 6. Definisi selesai
 
 - Aplikasi bisa dijalankan dengan satu perintah dan alurnya jalan: unggah → transkrip → notulen berbukti → koreksi → ekspor → chatbot bersumber

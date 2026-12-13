@@ -8,10 +8,12 @@ Alur "seluler": tampilan 390 px tanpa geser horizontal + klik menit (tanpa token
 Playwright TIDAK termasuk dependensi aplikasi; pasang di venv terpisah:
     py -3.11 -m venv %TEMP%\pwvenv
     %TEMP%\pwvenv\Scripts\python.exe -m pip install playwright httpx
-Jalankan aplikasi (run_dev.ps1), lalu:
+Jalankan aplikasi (run_dev.ps1), lalu (Fase 6b: wajib login, pakai akun dari `python -m app.akun tambah`):
+    $env:E2E_USER="..."; $env:E2E_SANDI="..."
     %TEMP%\pwvenv\Scripts\python.exe backend\tests\manual\uji_e2e_browser.py <folder_keluaran> <id_rapat_latihan> dummy,latihan,seluler
 Jangan memakai rapat dari data/uji/ sebagai rapat latihan."""
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -28,6 +30,18 @@ LATIHAN_ID = int(sys.argv[2]) if len(sys.argv) > 2 else 2
 LANGKAH = set(sys.argv[3].split(",")) if len(sys.argv) > 3 else {"dummy", "latihan", "seluler"}
 hasil = []
 
+# Fase 6b: semua endpoint data wajib login. Masuk sekali lewat API, lalu cookie sesi dipasang ke browser.
+USER, SANDI = os.environ.get("E2E_USER", ""), os.environ.get("E2E_SANDI", "")
+if not USER or not SANDI:
+    raise SystemExit("Isi E2E_USER dan E2E_SANDI (akun dari: python -m app.akun tambah <username>).")
+KLIEN = httpx.Client(timeout=30)
+KLIEN.post(f"{API}/auth/masuk", json={"username": USER, "sandi": SANDI}).raise_for_status()
+
+
+def masuk_konteks(ctx):
+    ctx.add_cookies([{"name": "notulen_sesi", "value": KLIEN.cookies.get("notulen_sesi"), "url": BASE,
+                      "httpOnly": True, "sameSite": "Lax"}])
+
 
 def cek(nama, ok, info=""):
     hasil.append({"cek": nama, "ok": bool(ok), "info": info})
@@ -37,7 +51,7 @@ def cek(nama, ok, info=""):
 def tunggu_selesai(rid, batas=600):
     t0 = time.time()
     while time.time() - t0 < batas:
-        r = httpx.get(f"{API}/rapat/{rid}").json()
+        r = KLIEN.get(f"{API}/rapat/{rid}").json()
         if r["status"] in ("selesai", "gagal"):
             return r, time.time() - t0
         time.sleep(2)
@@ -185,7 +199,7 @@ def alur_dummy(page):
     page.goto(f"{BASE}/rapat/{rid}")
     page.get_by_role("button", name="Hapus", exact=True).first.click()
     page.wait_for_url(BASE + "/", timeout=15000)
-    cek("hapus rapat uji", httpx.get(f"{API}/rapat/{rid}").status_code == 404)
+    cek("hapus rapat uji", KLIEN.get(f"{API}/rapat/{rid}").status_code == 404)
     return rid
 
 
@@ -210,7 +224,7 @@ def alur_latihan(page):
         page.wait_for_timeout(300)
         notulen.locator("details").first.screenshot(path=OUT / "08_digabung_dari.png")
     page.screenshot(path=OUT / "09_latihan_notulen.png", full_page=True)
-    n = httpx.get(f"{API}/rapat/{LATIHAN_ID}/notulen").json()
+    n = KLIEN.get(f"{API}/rapat/{LATIHAN_ID}/notulen").json()
     with open(OUT / "latihan_notulen.json", "w", encoding="utf-8") as f:
         json.dump(n, f, ensure_ascii=False, indent=1)
 
@@ -218,6 +232,7 @@ def alur_latihan(page):
 def alur_seluler(browser):
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True,
                               has_touch=True)
+    masuk_konteks(ctx)
     page = ctx.new_page()
     for nama, url in [("daftar", "/"), ("rapat", f"/rapat/{LATIHAN_ID}"), ("chat", "/chat")]:
         page.goto(BASE + url)
@@ -240,6 +255,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="msedge", headless=True)
     if "dummy" in LANGKAH:
         ctx = browser.new_context(viewport={"width": 1366, "height": 900}, accept_downloads=True)
+        masuk_konteks(ctx)
         page = ctx.new_page()
         galat = []
         page.on("pageerror", lambda e: galat.append(str(e)))
@@ -252,6 +268,7 @@ with sync_playwright() as pw:
         ctx.close()
     if "latihan" in LANGKAH:
         ctx = browser.new_context(viewport={"width": 1366, "height": 900})
+        masuk_konteks(ctx)
         page = ctx.new_page()
         try:
             alur_latihan(page)
@@ -268,4 +285,4 @@ with sync_playwright() as pw:
 
 (OUT / "hasil.json").write_text(json.dumps(hasil, ensure_ascii=False, indent=1), encoding="utf-8")
 print(f"\n{sum(h['ok'] for h in hasil)}/{len(hasil)} cek lulus")
-print("Pemakaian LLM hari ini (catatan aplikasi):", json.dumps(httpx.get(f"{API}/penggunaan-llm").json()["total"]))
+print("Pemakaian LLM hari ini (catatan aplikasi):", json.dumps(KLIEN.get(f"{API}/penggunaan-llm").json()["total"]))

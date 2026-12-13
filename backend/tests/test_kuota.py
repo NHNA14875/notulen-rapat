@@ -2,6 +2,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.bantuan import masuk
+
 from app import kuota
 from app.chatbot import jawab
 from app.llm import LLMError
@@ -73,5 +75,6 @@ def test_endpoint_penggunaan_llm(monkeypatch):
     monkeypatch.setenv("LLM_BATAS_TOKEN_HARIAN", "150000")
     kuota.catat("notulen", "palsu/dummy", {"permintaan": 2, "token_masuk": 900, "token_total": 1000})
     with TestClient(app) as c:
+        masuk(c)
         d = c.get("/api/penggunaan-llm").json()
     assert d["total"]["token_total"] == 1000 and d["sisa_token"] == 149000

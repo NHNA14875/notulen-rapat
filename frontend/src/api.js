@@ -1,6 +1,11 @@
+// Dikirim saat API menjawab 401 (sesi habis / belum masuk); App lalu menampilkan halaman Masuk.
+export const EVENT_SESI_BERAKHIR = 'sesi-berakhir'
+
 // Pembungkus fetch ke backend. Pesan error dari FastAPI (detail) diteruskan ke UI.
+// Sesi login memakai cookie HttpOnly yang otomatis ikut di setiap permintaan ke asal yang sama.
 async function req(path, opsi = {}) {
   const res = await fetch(`/api${path}`, opsi)
+  if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event(EVENT_SESI_BERAKHIR))
   if (!res.ok) {
     let pesan = `${res.status} ${res.statusText}`
     try {
@@ -16,6 +21,9 @@ async function req(path, opsi = {}) {
 }
 
 export const api = {
+  saya: () => req('/auth/saya'),
+  masuk: (username, sandi) => req('/auth/masuk', json('POST', { username, sandi })),
+  keluar: () => req('/auth/keluar', { method: 'POST' }),
   daftarRapat: () => req('/rapat'),
   rapat: (id) => req(`/rapat/${id}`),
   transkrip: (id) => req(`/rapat/${id}/transkrip`),

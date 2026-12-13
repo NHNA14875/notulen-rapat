@@ -17,10 +17,11 @@ import itertools
 import json
 import sys
 import time
-import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+
+from tests.e2e.masuk import api, masuk_halaman  # Fase 6b: wajib login
 
 BATAS_MS = 300_000  # LLM bisa lambat
 
@@ -45,9 +46,6 @@ REKAMAN = {
 }
 
 
-def api(url: str, path: str):
-    with urllib.request.urlopen(f"{url}/api{path}") as r:
-        return json.load(r)
 
 
 def main() -> None:
@@ -103,6 +101,7 @@ def main() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge", headless=True)
         page = browser.new_page(viewport={"width": 1400, "height": 1000})
+        masuk_halaman(page, a.url)
         if a.tiruan:
             page.route("**/api/chat", tangani_chat)
             page.route("**/api/chat/*/waktu", tangani_waktu)
