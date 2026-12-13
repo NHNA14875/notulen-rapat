@@ -105,7 +105,8 @@ def _tahap_transkripsi(rapat_id: int) -> None:
     simpan_segmen(rapat_id, hasil.segmen)
     waktu = time.perf_counter() - mulai
     _perbarui(rapat_id, bahasa=hasil.bahasa, model_stt=hasil.model, device_stt=hasil.device,
-              waktu_transkripsi_detik=round(waktu, 2), progres=100.0,
+              waktu_transkripsi_detik=round(waktu, 2), tunggu_batas_stt_detik=hasil.tunggu_batas_detik,
+              progres=100.0,
               pesan=f"Transkripsi selesai ({len(hasil.segmen)} segmen).")
 
 
@@ -115,9 +116,10 @@ def _tahap_indeks(rapat_id: int, ubah_status: bool = True) -> None:
 
     if ubah_status:
         _perbarui(rapat_id, pesan="Membuat indeks pencarian chatbot...")
+    mulai = time.perf_counter()
     try:
         jumlah = indeks.indeks_rapat(rapat_id, ambil_segmen(rapat_id))
-        _perbarui(rapat_id, diindeks=True)
+        _perbarui(rapat_id, diindeks=True, waktu_indeks_detik=round(time.perf_counter() - mulai, 2))
         log.info("Rapat %s diindeks: %d potongan", rapat_id, jumlah)
     except Exception as e:
         log.error("Indeks rapat %s gagal: %s", rapat_id, traceback.format_exc())
@@ -157,7 +159,9 @@ def _tahap_notulen(rapat_id: int) -> None:
                          progres=_pelacak_progres(rapat_id), rapat_id=rapat_id)
     simpan_notulen(rapat_id, data)
     jumlah = data["meta"]["jumlah_status"]
-    _perbarui(rapat_id, waktu_notulen_detik=round(time.perf_counter() - mulai, 2), progres=100.0,
+    tunggu = data["meta"].get("penggunaan_llm", {}).get("tunggu_batas_detik", 0.0)
+    _perbarui(rapat_id, waktu_notulen_detik=round(time.perf_counter() - mulai, 2),
+              tunggu_batas_notulen_detik=round(tunggu, 2), progres=100.0,
               pesan=f"Notulen selesai: {jumlah.get('terbukti', 0)} poin terbukti, "
                     f"{jumlah.get('perlu_diperiksa', 0)} perlu diperiksa.")
 

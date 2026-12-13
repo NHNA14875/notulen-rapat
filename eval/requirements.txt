@@ -1,0 +1,2 @@
+matplotlib==3.11.2  # grafik hasil (hitung_metrik.py)
+openpyxl==3.1.5     # lembar penilaian Excel (lembar_penilaian.py, hitung_metrik.py)

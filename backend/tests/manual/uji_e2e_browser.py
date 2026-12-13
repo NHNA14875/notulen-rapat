@@ -163,7 +163,6 @@ def alur_dummy(page):
     sumber = page.get_by_role("button", name="menit")
     cek("jawaban chat bersumber", sumber.count() > 0, f"{sumber.count()} sumber")
     if sumber.count():
-        y0 = page.evaluate("window.scrollY")
         teks = sumber.first.inner_text()
         sumber.first.click()
         page.wait_for_timeout(1200)

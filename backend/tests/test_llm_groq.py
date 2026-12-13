@@ -63,14 +63,6 @@ def _provider(server, **kw):
                         transport=httpx.MockTransport(server), **kw)
 
 
-@pytest.fixture
-def jeda(monkeypatch):
-    """Retry tidak benar-benar tidur; lama jeda dicatat."""
-    dicatat = []
-    monkeypatch.setattr(llm.time, "sleep", dicatat.append)
-    return dicatat
-
-
 # ---------- Permintaan & structured output ----------
 def test_generate_json_mengirim_skema_strict_dan_mencatat_token():
     server = Server(_ok({"ringkasan": "Ringkasan dummy."}))
@@ -92,7 +84,8 @@ def test_generate_json_mengirim_skema_strict_dan_mencatat_token():
     assert fmt["json_schema"]["schema"]["additionalProperties"] is False
 
     assert p.penggunaan.ke_dict() == {"permintaan": 1, "gagal": 0, "token_masuk": 1200, "token_keluaran": 800,
-                                      "token_penalaran": 300, "token_total": 2000}
+                                      "token_penalaran": 300, "token_total": 2000,
+                                      "tunggu_batas_detik": 0.0}
     assert p.info_batas == {"sisa_permintaan_hari": 997, "batas_permintaan_hari": 1000,
                             "sisa_token_menit": 5200, "batas_token_menit": 8000}
 
@@ -329,4 +322,5 @@ def test_gemini_juga_mencatat_token(monkeypatch):
     monkeypatch.setattr(p.client.models, "generate_content", lambda **k: resp)
     assert p.generate_json("s", "p", RingkasanGabungan).ringkasan == "dummy"
     assert p.penggunaan.ke_dict() == {"permintaan": 1, "gagal": 0, "token_masuk": 100, "token_keluaran": 65,
-                                      "token_penalaran": 25, "token_total": 165}
+                                      "token_penalaran": 25, "token_total": 165,
+                                      "tunggu_batas_detik": 0.0}

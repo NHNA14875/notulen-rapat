@@ -27,8 +27,11 @@ class LLMError(RuntimeError):
     """Kesalahan LLM dengan pesan yang siap ditampilkan ke pengguna."""
 
     def __init__(self, pesan: str, bisa_diulang: bool = False, jeda_saran: Optional[float] = None,
-                 perlu_dipecah: bool = False):
+                 perlu_dipecah: bool = False, karena_batas: bool = False):
         super().__init__(pesan)
+        # 429 batas laju (token/permintaan per menit): jeda sebelum mencoba lagi dicatat terpisah
+        # sebagai waktu tunggu batas (RQ2), bukan waktu kerja sistem
+        self.karena_batas = karena_batas
         self.bisa_diulang = bisa_diulang
         self.jeda_saran = jeda_saran  # saran jeda (detik) dari server, mis. RetryInfo Gemini / retry-after Groq
         # Permintaan terlalu besar (batas token per menit) atau jawaban terpotong: ulangi dengan
@@ -45,13 +48,16 @@ class Penggunaan:
     token_masuk: int = 0
     token_keluaran: int = 0
     token_penalaran: int = 0
+    # Detik menunggu karena batas laju provider (429 token/permintaan per menit) sebelum mencoba lagi
+    tunggu_batas_detik: float = 0.0
 
     def ke_dict(self) -> dict:
         return {**asdict(self), "token_total": self.token_masuk + self.token_keluaran}
 
     def selisih(self, awal: dict) -> dict:
         """Pemakaian sejak `awal` (hasil ke_dict() sebelumnya)."""
-        return {k: v - awal.get(k, 0) for k, v in self.ke_dict().items()}
+        return {k: (round(v - awal.get(k, 0), 2) if isinstance(v, float) else v - awal.get(k, 0))
+                for k, v in self.ke_dict().items()}
 
 
 class LLMProvider(ABC):
@@ -77,8 +83,10 @@ class LLMProvider(ABC):
 
 def panggil_dengan_retry(fungsi: Callable[[], T], percobaan: int, jeda_awal: float,
                          jeda_maks: float = 60.0,
-                         tidur: Optional[Callable[[float], None]] = None) -> T:
-    """Ulangi `fungsi` bila melempar LLMError(bisa_diulang=True), dengan jeda eksponensial."""
+                         tidur: Optional[Callable[[float], None]] = None,
+                         penggunaan: Optional["Penggunaan"] = None) -> T:
+    """Ulangi `fungsi` bila melempar LLMError(bisa_diulang=True), dengan jeda eksponensial.
+    Jeda karena batas laju (LLMError.karena_batas) ditambahkan ke `penggunaan.tunggu_batas_detik`."""
     for ke in range(1, percobaan + 1):
         try:
             return fungsi()
@@ -92,6 +100,8 @@ def panggil_dengan_retry(fungsi: Callable[[], T], percobaan: int, jeda_awal: flo
                 jeda = min(jeda_maks, max(jeda, e.jeda_saran))
             log.warning("LLM gagal (percobaan %d/%d): %s. Mencoba lagi dalam %.0f detik.",
                         ke, percobaan, str(e).rstrip("."), jeda)
+            if e.karena_batas and penggunaan is not None:
+                penggunaan.tunggu_batas_detik += jeda
             (tidur or time.sleep)(jeda)
     raise AssertionError("tidak terjangkau")
 
@@ -170,12 +180,12 @@ class GeminiProvider(LLMProvider):
         konfigurasi = self._konfigurasi(system, response_mime_type="application/json",
                                         response_json_schema=skema.model_json_schema())
         return panggil_dengan_retry(lambda: _validasi(self._panggil(prompt, konfigurasi), skema),
-                                    self.percobaan, self.jeda_awal)
+                                    self.percobaan, self.jeda_awal, penggunaan=self.penggunaan)
 
     def generate_text(self, system: str, prompt: str) -> str:
         konfigurasi = self._konfigurasi(system)
         return panggil_dengan_retry(lambda: self._panggil(prompt, konfigurasi),
-                                    self.percobaan, self.jeda_awal)
+                                    self.percobaan, self.jeda_awal, penggunaan=self.penggunaan)
 
 
 def _info_kuota(e) -> tuple[str, str, Optional[float]]:
@@ -214,7 +224,7 @@ def _terjemahkan_error_gemini(e, model: str) -> LLMError:
                 f"{sisa} Pilihan: tunggu, ganti GEMINI_MODEL ke model lain, aktifkan billing di Google AI Studio, "
                 "atau pakai LLM_PROVIDER=ollama.")
         return LLMError("Batas permintaan Gemini per menit tercapai (429). Sistem mencoba lagi otomatis. "
-                        f"Detail: {pesan_asli}", bisa_diulang=True, jeda_saran=jeda)
+                        f"Detail: {pesan_asli}", bisa_diulang=True, jeda_saran=jeda, karena_batas=True)
     if kode in (500, 502, 503, 504):
         return LLMError(f"Server Gemini sedang sibuk/bermasalah ({kode}). Detail: {pesan_asli}",
                         bisa_diulang=True)
@@ -351,12 +361,12 @@ def _terjemahkan_error_groq(kode: int, headers, badan: str, model: str) -> LLMEr
             return LLMError(
                 f"Batas {satuan} Groq per menit tercapai ({_ribuan(info.get('batas'))} {satuan}/menit). "
                 "Sistem menunggu sebentar lalu mencoba lagi otomatis.",
-                bisa_diulang=True, jeda_saran=(jeda + 1) if jeda else None)
+                bisa_diulang=True, jeda_saran=(jeda + 1) if jeda else None, karena_batas=True)
         if jeda and jeda > 120:
             # Jenis batas tidak dikenali, tetapi server meminta menunggu lama: jangan diulang
             return LLMError(f"Batas pemakaian Groq tercapai.{sisa} {_SARAN_KUOTA_GROQ} Detail: {pesan_asli}")
         return LLMError(f"Batas pemakaian Groq tercapai (429). Sistem mencoba lagi otomatis. Detail: {pesan_asli}",
-                        bisa_diulang=True, jeda_saran=jeda)
+                        bisa_diulang=True, jeda_saran=jeda, karena_batas=True)
 
     if kode == 401:
         return LLMError(f"GROQ_API_KEY ditolak (401). Periksa API key di .env. Detail: {pesan_asli}")
@@ -480,10 +490,11 @@ class GroqProvider(LLMProvider):
         fmt = {"type": "json_schema", "json_schema": {
             "name": skema.__name__, "strict": self.strict, "schema": skema_ketat(skema.model_json_schema())}}
         return panggil_dengan_retry(lambda: _validasi(self._panggil(system, prompt, fmt), skema),
-                                    self.percobaan, self.jeda_awal)
+                                    self.percobaan, self.jeda_awal, penggunaan=self.penggunaan)
 
     def generate_text(self, system: str, prompt: str) -> str:
-        return panggil_dengan_retry(lambda: self._panggil(system, prompt), self.percobaan, self.jeda_awal)
+        return panggil_dengan_retry(lambda: self._panggil(system, prompt), self.percobaan, self.jeda_awal,
+                                    penggunaan=self.penggunaan)
 
 
 class OllamaProvider(LLMProvider):

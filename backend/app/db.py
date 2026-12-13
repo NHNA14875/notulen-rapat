@@ -37,6 +37,11 @@ class Rapat(SQLModel, table=True):
     device_stt: str = ""
     waktu_transkripsi_detik: float = 0.0
     waktu_notulen_detik: float = 0.0
+    waktu_indeks_detik: float = 0.0  # indeks chatbot (embedding), di antara transkripsi dan notulen
+    # Bagian dari waktu di atas yang habis untuk MENUNGGU batas laju provider cloud (429 per menit),
+    # dicatat terpisah untuk RQ2. 0 untuk Whisper lokal.
+    tunggu_batas_stt_detik: float = 0.0
+    tunggu_batas_notulen_detik: float = 0.0
     dibuat_pada: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     selesai_pada: Optional[datetime] = None  # semua tahap sistem selesai
     diindeks: bool = False  # potongan transkrip sudah masuk indeks chatbot
@@ -84,6 +89,7 @@ class ChatLog(SQLModel, table=True):
     model: str = ""
     waktu_server_detik: float = 0.0  # pencarian + LLM + verifikasi di server
     waktu_tampil_detik: Optional[float] = None  # dari tombol kirim sampai jawaban tampil (diukur browser)
+    tunggu_batas_detik: float = 0.0  # bagian waktu_server yang habis menunggu batas LLM per menit (RQ2)
     dibuat_pada: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 

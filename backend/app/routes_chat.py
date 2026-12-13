@@ -24,6 +24,7 @@ def _keluaran(log: ChatLog) -> dict:
             "jawaban_dengan_sumber": log.jawaban_dengan_sumber, "ditemukan": log.ditemukan,
             "tanpa_sumber": log.tanpa_sumber, "sumber": json.loads(log.sumber_json), "model": log.model,
             "waktu_server_detik": log.waktu_server_detik, "waktu_tampil_detik": log.waktu_tampil_detik,
+            "tunggu_batas_detik": log.tunggu_batas_detik,
             "dibuat_pada": sebagai_utc(log.dibuat_pada)}
 
 
@@ -52,7 +53,8 @@ def tanya(data: Pertanyaan, session: Session = Depends(get_session)):
     log = ChatLog(rapat_id=data.rapat_id, pertanyaan=pertanyaan, jawaban=hasil["jawaban"],
                   jawaban_dengan_sumber=hasil["jawaban_dengan_sumber"], ditemukan=hasil["ditemukan"],
                   tanpa_sumber=hasil["tanpa_sumber"], sumber_json=json.dumps(hasil["sumber"], ensure_ascii=False),
-                  model=hasil["model"], waktu_server_detik=hasil["waktu_server_detik"])
+                  model=hasil["model"], waktu_server_detik=hasil["waktu_server_detik"],
+                  tunggu_batas_detik=hasil.get("penggunaan_llm", {}).get("tunggu_batas_detik", 0.0))
     session.add(log)
     session.commit()
     session.refresh(log)

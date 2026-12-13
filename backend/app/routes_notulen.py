@@ -70,9 +70,13 @@ def _keluaran(r: Rapat, n: Notulen) -> dict:
 
 
 @router.get("")
-def lihat(rapat_id: int, session: Session = Depends(get_session)):
+def lihat(rapat_id: int, draf: bool = False, session: Session = Depends(get_session)):
+    """draf=true: sertakan juga notulen asli buatan sistem sebelum dikoreksi notulis (untuk alat uji eval/)."""
     r, n = _rapat_dan_notulen(session, rapat_id)
-    return _keluaran(r, n)
+    keluaran = _keluaran(r, n)
+    if draf:
+        keluaran["draf"] = json.loads(n.draf_json)
+    return keluaran
 
 
 # ---------- Koreksi notulis ----------

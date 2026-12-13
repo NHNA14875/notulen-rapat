@@ -1,0 +1,8 @@
+﻿kunci_id,rapat_id,jenis_poin,isi,detik,catatan
+D01-K01,D01,keputusan,Seminar diadakan tanggal 20 Maret,0:12,dummy
+D01-K02,D01,tugas,Budi memesan aula kampus,0:22,dummy
+D01-K03,D01,tenggat,Pemesanan aula paling lambat hari Jumat,0:32,dummy
+D02-K01,D02,keputusan,Iuran anggota naik menjadi Rp20.000,12,dummy
+D02-K02,D02,tugas,Sari menyiapkan laporan keuangan,22,dummy
+D03-K01,D03,keputusan,Kerja bakti setiap hari Minggu,2,dummy
+D03-K02,D03,keputusan,Pos ronda dibangun di ujung gang,12,dummy

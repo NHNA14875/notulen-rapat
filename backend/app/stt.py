@@ -25,6 +25,7 @@ class HasilTranskripsi:
     model: str
     device: str
     catatan: list = field(default_factory=list)
+    tunggu_batas_detik: float = 0.0  # jeda karena batas laju provider cloud (429), dicatat terpisah (RQ2)
 
 
 class STTProvider(ABC):

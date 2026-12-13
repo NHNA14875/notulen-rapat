@@ -1,0 +1,4 @@
+﻿rapat_id,file_audio,judul,tanggal,jenis_rapat,bahasa_rapat,izin_peserta,catatan
+D01,dummy_d01.mp3,dummy rapat kampus persiapan seminar,2026-01-05,kampus,indonesia,ya,dummy
+D02,dummy_d02.mp3,dummy rapat organisasi iuran anggota,2026-01-06,organisasi,campuran,ya,"dummy, Indonesia-Inggris"
+D03,dummy_d03.mp3,dummy rapat publik warga RT,2026-01-07,publik,indonesia,ya,dummy

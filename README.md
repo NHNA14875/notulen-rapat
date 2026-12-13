@@ -110,7 +110,7 @@ Docker (CPU/GPU, login selalu aktif) dan Cloudflare Tunnel dijelaskan di [DEPLOY
 4. Klik **Setujui**. Setelah itu notulen bisa diunduh sebagai **DOCX** atau **PDF**. Untuk mengubah lagi, klik **Edit lagi**.
 5. **Tanya rapat ini** (tab di samping transkrip) atau **Tanya semua rapat** (menu atas). Klik sumber di jawaban untuk memutar rekaman di menit itu.
 
-Waktu proses sistem, waktu koreksi notulis (dari halaman dibuka sampai **Setujui**), dan waktu tampil jawaban chatbot dicatat otomatis untuk pengujian RQ2.
+Waktu proses sistem, waktu koreksi notulis (dari halaman dibuka sampai **Setujui**), dan waktu tampil jawaban chatbot dicatat otomatis untuk pengujian RQ2. Waktu menunggu batas token per menit Groq dicatat terpisah, supaya bisa dibedakan dari waktu kerja sistem.
 
 ### Kuota LLM
 
@@ -139,12 +139,24 @@ Uji browser mode produksi dengan dan tanpa login, tanpa memakai kuota LLM (butuh
 
 Periksa sintaks Dockerfile dan docker-compose tanpa Docker: `.venv\Scripts\python.exe -m tests.manual.cek_docker`.
 
-Alat uji akhir (A: manual vs B: sistem) ada di folder `eval/` (Fase 7).
+### Uji akhir A (manual) vs B (sistem)
+
+Alatnya ada di `eval/`. Langkah lengkap untuk tim (peran, cara mengisi template, urutan kerja, kuota) ada di **[eval/PANDUAN_UJI.md](eval/PANDUAN_UJI.md)**.
+
+| Skrip | Fungsi |
+|---|---|
+| `eval\cek_isian.py` | Menyalin template ke `data\eval\isian\` dan memeriksa isian tim |
+| `eval\jalankan_sistem.py proses / tanya / ambil / status` | Menjalankan B lewat aplikasi yang menyala: unggah rekaman `data\uji\`, menjawab pertanyaan uji, dan mengambil notulen yang sudah disetujui beserta waktunya |
+| `eval\lembar_penilaian.py buat` / `banding-kunci` | Lembar penilaian tersamar (Excel) untuk penilai manusia, dan pembanding dua versi kunci jawaban untuk penengah |
+| `eval\hitung_metrik.py` | Tabel RQ1/RQ2 siap tempel dan grafik PNG di `data\eval\hasil\` |
+
+Semua data uji (isian, hasil sistem, lembar, hasil) disimpan di `data\eval\`, jadi tidak ikut ke git. Alat ini diuji dengan data dummy lewat `pytest tests\test_eval.py`, tanpa kuota.
 
 ## 7. Data dan privasi
 
 - Semua rekaman, transkrip, database, dan indeks Chroma ada di `data/`. Folder ini **tidak di-commit** karena rekaman rapat bersifat pribadi.
 - `data/latihan/` berisi rekaman untuk memperbaiki prompt. `data/uji/` khusus untuk uji akhir dan **tidak pernah** dipakai untuk memperbaiki prompt.
+- `data/eval/` berisi isian tim, hasil sistem, lembar penilaian, dan hasil uji akhir. Isinya juga tidak di-commit.
 
 ## 8. Masalah umum
 

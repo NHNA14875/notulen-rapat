@@ -122,6 +122,7 @@ class GroqSTTProvider(STTProvider):
         self._api_key = api_key  # hanya dipakai di header permintaan, tidak pernah dicetak
         self._transport = transport
         self._tidur = tidur
+        self.tunggu_batas_detik = 0.0
 
     @classmethod
     def dari_env(cls) -> "GroqSTTProvider":
@@ -196,6 +197,8 @@ class GroqSTTProvider(STTProvider):
             jeda = self._error_atau_jeda(r)  # error yang tidak layak diulang langsung dilempar
             if ke == self.percobaan:
                 raise STTError(f"STT Groq gagal setelah {ke} percobaan (HTTP {r.status_code}).")
+            if r.status_code == 429 and jeda:
+                self.tunggu_batas_detik += jeda  # dicatat terpisah dari waktu kerja (RQ2)
             self._tidur(jeda or jeda_bertahap)
         raise STTError("STT Groq gagal.")  # tidak tercapai
 
@@ -250,6 +253,7 @@ class GroqSTTProvider(STTProvider):
         import httpx
 
         durasi = durasi_wav(path_wav)
+        self.tunggu_batas_detik = 0.0
         segmen, dibuang, bahasa_potongan, dipulihkan = [], 0, [], []
         with tempfile.TemporaryDirectory(prefix="stt_groq_") as tmp, \
                 httpx.Client(transport=self._transport, timeout=self.timeout,
@@ -291,6 +295,8 @@ class GroqSTTProvider(STTProvider):
                 f"{a}-{b} s → {n} segmen" for a, b, n in dipulihkan) + ".")
         if dibuang:
             catatan.append(f"{dibuang} segmen tanpa ucapan dibuang.")
+        if self.tunggu_batas_detik:
+            catatan.append(f"Menunggu batas Groq per menit/jam: {self.tunggu_batas_detik:.0f} detik.")
         return HasilTranskripsi(segmen=segmen, bahasa=bahasa_dominan(segmen) or next(
             (b for b in bahasa_potongan if b), ""), durasi_detik=durasi, model=f"groq/{self.model}",
-            device="cloud", catatan=catatan)
+            device="cloud", catatan=catatan, tunggu_batas_detik=round(self.tunggu_batas_detik, 2))

@@ -15,7 +15,7 @@
 | + | Tambahan: uji reasoning medium vs low + cek batas Groq (14 Desember) | SELESAI (rekomendasi: tetap `low`) |
 | 6b | Fleksibel untuk di-deploy | SELESAI (STT Groq, login, mode produksi, DEPLOY.md; Docker hanya diperiksa sintaksnya) |
 | + | Tambahan: login opsional (`AUTH_AKTIF`, bawaan `false`) | SELESAI |
-| 7 | Alat pengujian | BELUM |
+| 7 | Alat pengujian | SELESAI (alat dan panduan; data uji dan penilaian menunggu tim) |
 | 8 | Laporan akhir teknis | BELUM |
 | 9 | Versi HP (PWA, rekam dari HP, APK) | BELUM (dikerjakan setelah uji akhir dan Fase 8) |
 
@@ -31,6 +31,13 @@
 2. `.env` memakai `LLM_PROVIDER=groq`. `GEMINI_API_KEY` dan `GEMINI_MODEL` sudah tidak ada, jadi Gemini baru bisa dipakai lagi setelah keduanya diisi ulang. Untuk uji akhir dengan Groq, tidak perlu tindakan.
 3. **Login sekarang opsional dan bawaannya mati** (`AUTH_AKTIF=false`). Untuk uji di laptop tidak perlu tindakan apa pun. Hanya bila aplikasi akan dibuka dari luar laptop (Cloudflare Tunnel, VPS, Docker): isi `AUTH_AKTIF=true` dan `SECRET_KEY` (minimal 32 karakter, cara membuatnya di `DEPLOY.md` bagian 0.2) di `.env`, lalu buat akun dengan `cd backend; .\.venv\Scripts\python.exe -m app.akun tambah <username>`.
 4. **Docker tidak dipasang (keputusan Hanif).** Dockerfile dan docker-compose hanya diperiksa sintaksnya. Saat deploy ke VPS/server, jalankan `docker compose build` di sana dan kabari saya bila ada error.
+5. **Uji akhir oleh tim (Hanif, Dhimas, Yobby): ikuti [`eval/PANDUAN_UJI.md`](eval/PANDUAN_UJI.md).** Ringkasnya:
+   1. Kumpulkan 12 rekaman rapat (15–30 menit, dengan izin semua peserta, ±4 per jenis rapat, 1–2 berbahasa campuran) ke `data\uji\`, lalu isi `data\eval\isian\rapat.csv`. Jalankan `eval\cek_isian.py` sekali untuk menyalin template.
+   2. Bagi peran per kelompok rekaman sesuai tabel di panduan bagian 3. Penguji A dan B untuk satu rapat harus dua orang berbeda.
+   3. Penguji A membuat notulen manual dan menjawab pertanyaan sambil mencatat waktu. Hanif menjalankan `jalankan_sistem.py proses` lalu `tanya`. Penguji B mengoreksi dan menyetujui di aplikasi. Setelah itu jalankan `jalankan_sistem.py ambil`.
+   4. Dua orang menyusun kunci jawaban secara terpisah, `lembar_penilaian.py banding-kunci` membandingkannya, dan orang ketiga menengahi.
+   5. Jalankan `lembar_penilaian.py buat`. Penilai mengisi lembar Excel tanpa melihat `sumber_RAHASIA.csv`.
+   6. Jalankan `hitung_metrik.py`. Bila statusnya **LENGKAP**, kabari saya "lanjut Fase 8".
 
 ---
 
@@ -874,3 +881,127 @@ Keputusan:
 - Gejala: cek "rapat dummy ada di daftar" pada mode tanpa login gagal di percobaan pertama (31/32).
 - Penyebab (pasti): uji memeriksa daftar sebelum daftar selesai dimuat (`is_visible` tidak menunggu), bukan masalah aplikasi.
 - Solusi: uji menunggu sampai 10 detik dengan `expect(...).to_be_visible`. Hasilnya 32/32.
+
+---
+
+## Fase 7 — Alat pengujian (A: manual vs B: sistem)   Status: SELESAI (alat dan panduan; data uji dan penilaian menunggu tim)
+Yang dibuat:
+- `eval/template/`: template isian kosong (header saja).
+  - Yang diminta CLAUDE.md: `kunci_jawaban.csv`, `pertanyaan.csv`, `notulen_manual.csv`, `waktu_manual.csv`.
+  - Tambahan: `rapat.csv` dan `jawaban_manual.csv` (lihat Keputusan).
+- `eval/cek_isian.py` (+ `umum.py`, `isian.py`): menyalin template ke `data/eval/isian/` dan memeriksa isian. Semua kesalahan dilaporkan sekaligus.
+  - Pemeriksaan: kolom, `izin_peserta = ya`, jenis rapat/poin, tanggal, file audio di `data/uji/`, nomor pertanyaan, kunci ganda, rapat yang dirujuk, dan durasi.
+  - Isian bisa `.csv` (pemisah koma atau titik koma, UTF-8 atau ANSI dari Excel) atau `.xlsx`.
+  - Format waktu yang diterima: `754`, `12:34`, `1:02:03`, `12m34s`, `2 menit 5 detik`.
+- `eval/jalankan_sistem.py proses | tanya | ambil | status`: menjalankan B lewat API aplikasi yang menyala, jadi semua waktu tercatat seperti pemakaian biasa.
+  - `proses` mengunggah rekaman satu per satu dan menunggu notulen selesai. Rapat yang gagal diproses ulang sekali. Bila kuota harian habis, skrip berhenti rapi.
+  - `tanya` mengirim pertanyaan dengan jeda 15 detik dan mengukur waktu dari kirim sampai jawaban diterima. Waktu tunggu batas Groq disimpan per pertanyaan.
+  - `ambil` menyimpan notulen draf asli sistem dan versi yang disetujui, plus `waktu_sistem.csv`.
+  - Semua perintah bisa dihentikan dan dilanjutkan; yang sudah selesai tidak diulang dan tidak memakai kuota lagi.
+- `eval/lembar_penilaian.py buat`: lembar penilaian Excel tersamar.
+  - Isinya poin A, B draf, dan B final, plus jawaban A dan B, diacak tanpa kolom sumber. Poin yang teksnya sama cukup dinilai sekali.
+  - Kolom keputusan memakai dropdown (`cocok/salah/tidak_ada`, `benar/salah`). Sheet Petunjuk berisi aturan penilaian, dan sheet Kunci sebagai rujukan.
+  - Peta sumber disimpan terpisah di `sumber_RAHASIA.csv`. Lembar yang sudah berisi penilaian tidak ditimpa tanpa `--timpa`.
+  - Saran pencocokan: bawaannya e5 lokal (tanpa kuota); bisa juga `teks` (rapidfuzz), `llm` (memakai kuota), atau `tidak`. Kolom keputusan selalu diisi manusia.
+- `eval/lembar_penilaian.py banding-kunci`: membandingkan kunci dua penyusun untuk penengah (status `mirip`, `jenis beda`, `periksa`, `hanya penyusun 1/2`).
+- `eval/hitung_metrik.py`: menghasilkan `data/eval/hasil/hasil_metrik.md` (tabel RQ / Metrik / A: manual / B: sistem siap tempel), `hasil_metrik.json`, `per_rapat.csv`, dan 4 grafik PNG.
+  - Hasil dipecah per jenis rapat, per bahasa rapat, dan per jenis poin.
+  - Status **LENGKAP / BELUM LENGKAP** ditulis beserta daftar data yang kurang.
+  - Bila isian berlabel dummy, tabel dan grafik diberi tanda **DATA DUMMY — BUKAN HASIL UJI**.
+- `eval/PANDUAN_UJI.md`: langkah untuk tim. Isinya aturan, rotasi peran per kelompok rekaman, urutan kerja, cara mengisi setiap template, aturan stopwatch penguji A, rencana kuota, cara menilai, cara membaca hasil, dan tabel masalah.
+- `eval/contoh_dummy/isian/`: 3 rapat contoh berlabel dummy untuk unit test.
+- Instrumentasi di aplikasi (untuk RQ2):
+  - Waktu menunggu batas per menit Groq dicatat terpisah: `LLMError.karena_batas`, `Penggunaan.tunggu_batas_detik`, `HasilTranskripsi.tunggu_batas_detik`.
+  - Kolom DB baru: `rapat.waktu_indeks_detik`, `rapat.tunggu_batas_stt_detik`, `rapat.tunggu_batas_notulen_detik`, dan `chatlog.tunggu_batas_detik`. Kolom ini ditambahkan otomatis ke DB lama.
+  - `GET /api/rapat/{id}/notulen?draf=true` ikut mengembalikan draf asli sistem.
+- Test: `backend/tests/test_eval.py` (10 test) dan `backend/tests/test_tunggu_batas.py` (5 test). Fixture `jeda` dipindahkan ke `conftest.py`.
+
+Cara mencoba:
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pip install -r ..\eval\requirements.txt   # sudah terpasang
+.\.venv\Scripts\python.exe -m pytest tests\test_eval.py tests\test_tunggu_batas.py
+cd ..
+backend\.venv\Scripts\python.exe eval\cek_isian.py      # mulai uji akhir: lihat eval\PANDUAN_UJI.md
+```
+
+Hasil uji:
+- **pytest: 180 lulus** (15 baru). Semua memakai STT, LLM, dan embedding tiruan; tidak ada panggilan API.
+- **Alur lengkap dengan data dummy** (`test_alur_lengkap_dummy`):
+  - `proses` 3 rapat (STT tiruan, rekaman nada sintetis); dijalankan ulang tanpa unggah ulang dan tanpa panggilan LLM baru.
+  - `tanya` 4 pertanyaan (satu lintas rapat, satu yang jawabannya tidak ada).
+  - Koreksi dan persetujuan penguji B disimulasikan lewat API yang sama dengan halaman web, termasuk laporan waktu aktif per 120 detik. Lalu `ambil`.
+  - Lembar dibuat: 15 baris poin dari 21 poin (7 A, 7 B draf, 7 B final; 6 poin yang tidak diubah notulis dinilai sekali), 8 jawaban, tanpa kolom sumber.
+  - Penilaian manusia disimulasikan, lalu `hitung_metrik` dijalankan.
+  - Semua angka sama dengan hitungan manual:
+    - A: tercatat 6/7 (85,7%), kategori benar 5/7 (71,4%), salah 1.
+    - B final: tercatat 7/7, kategori benar 6/7, salah 0.
+    - B draf: tercatat 6/7, kategori benar 5/7, salah 1.
+    - Jawaban: A 3/4, B 4/4. Sumber tepat: A 2/3, B 3/3.
+    - Waktu A: notulen 21 menit 40 detik, jawaban 2 menit 45 detik.
+    - Per bahasa "indonesia": A 80%, B 100%.
+  - Kasus penilaian belum lengkap ditandai BELUM LENGKAP, dan lembar yang sudah dinilai tidak tertimpa.
+- **Waktu tunggu Groq** (`test_tunggu_batas.py`):
+  - Hanya jeda karena 429 per menit yang dihitung (LLM RPM/TPM dan STT Groq). Jeda karena 503 tidak dihitung.
+  - Nilainya sampai ke DB, `waktu_sistem.csv`, tabel RQ2, dan grafik.
+- **Grafik**: keempat PNG dirender dan dilihat satu per satu. Palet sama dengan yang sudah divalidasi (A biru, B oranye, tunggu Groq hijau toska, koreksi kuning). Sumbu tunggal; RQ2 memakai dua panel (menit dan detik) karena skalanya berbeda.
+- **CLI dengan server sungguhan** (server dev sementara, DB kosong di folder sementara, 0 token):
+  - Server mati memberi pesan jelas.
+  - `ambil`, `proses`, dan `tanya` ke server yang tidak mengenal rapatnya menolak dengan peringatan, dan data tersimpan tetap utuh. Dua bug ditemukan dan diperbaiki di sini (lihat Masalah).
+- **Migrasi DB pada salinan `data/notulen.db`**: 4 kolom baru ditambahkan, 2 rapat dan 1 chat lama terbaca dengan nilai 0, dan `init_db` aman dijalankan dua kali. DB asli tidak disentuh.
+- pyflakes `app`, `tests`, `eval`: bersih.
+- Pemakaian Groq di Fase 7: **0 token LLM, 0 detik audio STT**.
+
+Keputusan:
+- **Template tambahan:**
+  - `rapat.csv` menyimpan jenis rapat, bahasa rapat (hasil dipecah per keduanya), file audio, dan izin peserta.
+  - `jawaban_manual.csv` dibutuhkan agar jawaban A ikut dinilai benar/salah, bukan hanya diukur waktunya.
+  - `kunci_jawaban.csv` diberi kolom `kunci_id` agar penilai bisa merujuk poin kunci.
+  - Semua kolom dari CLAUDE.md tetap ada.
+- **Data kerja di `data/eval/`** (tidak di-commit). Yang masuk git hanya template, skrip, dan contoh dummy.
+- **B dinilai dua kali.**
+  - *B final* adalah notulen yang disetujui penguji B; ini angka utama, karena sistem dipakai bersama notulis.
+  - *B draf* adalah keluaran sistem sebelum dikoreksi. Ini menunjukkan seberapa besar peran koreksi manusia.
+- **RQ1 dipisah sesuai permintaan Hanif.**
+  - "Poin kunci tercatat (apa pun kategorinya)" dan "kategori benar".
+  - Kunci *tenggat* dianggap kategorinya benar bila tercatat sebagai tugas atau tenggat, karena sistem menyimpan tenggat di dalam tugas.
+  - Kategori dihitung otomatis; penilai cukup memutuskan apakah isinya cocok.
+  - `tidak_ada` (benar tetapi tidak ada di kunci) tidak dihitung salah.
+- **Jawaban chatbot.**
+  - Benar dihitung dari semua pertanyaan; yang tidak terjawab dihitung tidak benar.
+  - "Sumber tepat" berarti menit yang disebut berada dalam ±60 detik dari `detik_sumber`. Pertanyaan yang jawabannya tidak ada di rekaman tidak ikut dihitung.
+- **RQ2.**
+  - Waktu notulen B = proses sistem (transkripsi + indeks + notulen) + koreksi aktif notulis.
+  - Waktu tunggu batas Groq ditampilkan terpisah di tabel dan grafik. Waktu ini sudah termasuk dalam waktu B, jadi tidak dijumlahkan dua kali.
+  - Penghematan hanya dihitung pada rapat/pertanyaan yang punya waktu A dan B.
+  - Waktu jawab B diukur dari sisi pengirim (kirim sampai jawaban diterima), sama seperti di halaman web.
+- **Penyamaran.** Penilai tidak melihat sumber poin, urutannya diacak dengan seed yang dicatat, dan poin yang sama persis dinilai sekali supaya A dan B dinilai dengan ukuran yang sama.
+- **Rotasi peran di panduan.** Penyusun kunci 1, penulis pertanyaan, dan penilai di setiap kelompok adalah orang yang tidak menjadi penguji A atau B di kelompok itu. Kunci 2 dan penengah baru dikerjakan setelah tugas A/B selesai.
+- **Rapat dicocokkan lewat judul.** Skrip menolak memakai atau menimpa data bila rapat di aplikasi tidak ada atau berjudul lain, misalnya karena salah `--url` atau `DATA_DIR`.
+- **Aturan stopwatch penguji A** disamakan dengan pencatatan waktu B di aplikasi: diam lebih dari 2 menit tidak dihitung.
+
+### Masalah
+1. Angka harapan test salah (bukan kode)
+   - Gejala: `assert 6 == 5` pada jumlah poin yang sama di draf dan final.
+   - Penyebab (pasti): hitungan manual saya keliru. Poin yang tidak diubah ada 6 (D01: 3, D02: 2, D03: 1).
+   - Solusi: angka harapan diperbaiki. Kodenya benar.
+2. Label RQ2 tidak cocok dengan batangnya pada data tiruan
+   - Gejala: label B jawaban "0,0" detik, padahal segmen tunggunya 1 detik.
+   - Penyebab (pasti): LLM tiruan mencatat tunggu 4 detik tanpa benar-benar menunggu, sehingga waktu terukur lebih kecil dari tunggunya. Pada data nyata hal ini tidak mungkin, karena tunggu selalu termasuk di dalam waktu terukur.
+   - Solusi: tiruan dibuat realistis (tunggu singkat dan benar-benar tidur), ditambah assert bahwa waktu tunggu tidak melebihi waktu proses.
+3. Label nilai saling menempel
+   - Gejala: pada grafik per kelompok, label "100%" di atas "100%" menempel bila A dan B sama.
+   - Penyebab (pasti): jarak antarbatang 7,2 pt, sedangkan tinggi angka berukuran 8 pt ±5,8 pt.
+   - Solusi: ukuran label diturunkan ke 7 pt, lalu dirender dan dicek ulang.
+4. **Bug: `ambil` menimpa notulen yang sudah disetujui**
+   - Gejala: saat smoke test ke server dengan DB lain, `ambil` menimpa `sistem/notulen/*.json` yang sudah berisi notulen disetujui dengan data kosong.
+   - Penyebab (pasti): skrip menganggap id rapat di aplikasi selalu milik rapat uji yang sama. Pada DB lain, id yang sama bahkan bisa milik rapat orang lain.
+   - Solusi: setiap rapat dicocokkan lewat judul sebelum dipakai.
+     - `ambil` tidak menimpa dan memberi peringatan.
+     - `proses` berhenti dengan pesan jelas bila judul berbeda, atau bila rapat hilang padahal notulennya sudah disetujui.
+     - `tanya` tidak mengirim pertanyaan ke rapat yang tidak cocok.
+     - Test `test_salah_server_tidak_menimpa_atau_mencampur_data` ditambahkan.
+5. **Bug: `tanya --ulang` menghapus jawaban yang sudah benar**
+   - Gejala: bila percobaan ulang gagal, jawaban lama yang benar diganti entri galat.
+   - Solusi: jawaban lama dipertahankan dan skrip memberi tahu. Ada test-nya.
+

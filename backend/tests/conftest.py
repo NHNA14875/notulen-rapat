@@ -77,3 +77,13 @@ def embedder_palsu(monkeypatch):
     e = EmbedderPalsu()
     monkeypatch.setattr("app.indeks.get_embedder", lambda: e)
     return e
+
+
+@pytest.fixture
+def jeda(monkeypatch):
+    """Retry LLM tidak benar-benar tidur; lama jeda dicatat (dipakai test Groq dan test tunggu batas)."""
+    from app import llm
+
+    dicatat = []
+    monkeypatch.setattr(llm.time, "sleep", dicatat.append)
+    return dicatat
