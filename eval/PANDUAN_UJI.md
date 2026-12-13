@@ -27,6 +27,7 @@ Semua perintah dijalankan di PowerShell dari folder proyek (`C:\Project\notulen-
   - Ada 3 jenis rapat: organisasi, kampus, dan publik (masing-masing ±4).
   - 1–2 di antaranya rapat berbahasa campuran (misalnya Indonesia–Inggris atau Indonesia–Jawa).
   - Format: mp3, wav, m4a, atau webm.
+  - Rekam dengan perekam HP/laptop biasa, lalu salin filenya ke `data\uji\`. Jangan memakai **Rekam langsung** di aplikasi untuk rekaman uji. Hasil fitur itu diunggah langsung ke aplikasi dan langsung diproses. Akibatnya filenya tidak masuk ke `data\uji\`, dan kuota LLM terpakai di luar jadwal.
 - **30 pertanyaan** tentang isi rapat beserta jawaban benarnya.
 - **Kunci jawaban:** semua keputusan, tugas, dan tenggat di setiap rapat.
 

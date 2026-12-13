@@ -5,8 +5,11 @@ import {
   CloudUpload,
   FileAudio,
   Gauge,
+  History,
   Languages,
+  Mic,
   Tag,
+  Trash2,
   TriangleAlert,
   Upload,
 } from 'lucide-react'
@@ -14,10 +17,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, formatMenit, LABEL_JENIS } from '../api.js'
 import { Kartu, KeadaanKosong, Kerangka, KotakPesan, Lencana, Tombol } from '../components/Dasar.jsx'
+import PanelRekam from '../components/PanelRekam.jsx'
 import { LencanaStatus } from '../components/StatusRapat.jsx'
+import { usePerekam } from '../hooks/usePerekam.js'
 import { useJudulHalaman } from '../hooks/useJudulHalaman.js'
 import { KELAS_INPUT, KELAS_LABEL } from '../ui.js'
-import { formatTanggal, tanggalHariIni } from '../waktu.js'
+import { formatDurasiRekam, namaBerkas } from '../rekaman.js'
+import { formatTanggal, formatWaktu, tanggalHariIni } from '../waktu.js'
 
 const STATUS_PROSES = ['menunggu', 'transkripsi', 'menyusun_notulen']
 
@@ -26,8 +32,51 @@ function ukuranFile(byte) {
   return `${Math.max(1, Math.round(byte / 1024)).toLocaleString('id-ID')} KB`
 }
 
+// Pilihan sumber rekaman di formulir unggah
+const MODE_SUMBER = [
+  ['file', 'Unggah file', FileAudio],
+  ['rekam', 'Rekam langsung', Mic],
+]
+
+// Rekaman di IndexedDB yang belum terunggah (tab tertutup, browser crash, pindah halaman saat merekam)
+function PemulihanRekaman({ daftar, onPulihkan, onBuang }) {
+  return (
+    <KotakPesan nada="peringatan" data-pemulihan-rekam="">
+      <p className="font-semibold">Ada rekaman yang belum terunggah</p>
+      <p>Rekaman ini masih tersimpan di browser ini, misalnya karena tab tertutup sebelum rekaman diunggah.</p>
+      <ul className="space-y-2 pt-1">
+        {daftar.map((s) => {
+          const waktu = formatWaktu(new Date(s.mulai).toISOString())
+          return (
+            <li key={s.id} className="space-y-1.5">
+              <p>
+                <b>{waktu}</b> · {formatDurasiRekam(s.durasi_ms)} · {ukuranFile(s.ukuran)}
+              </p>
+              <span className="flex flex-wrap gap-1.5">
+                <Tombol ukuran="xs" ikon={History} aria-label={`Pulihkan rekaman ${waktu}`} onClick={() => onPulihkan(s)}>
+                  Pulihkan
+                </Tombol>
+                <Tombol
+                  ukuran="xs"
+                  varian="hantu-bahaya"
+                  ikon={Trash2}
+                  aria-label={`Buang rekaman ${waktu}`}
+                  onClick={() => onBuang(s)}
+                >
+                  Buang
+                </Tombol>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </KotakPesan>
+  )
+}
+
 function FormUnggah() {
   const navigate = useNavigate()
+  const [mode, setMode] = useState('file') // file | rekam
   const [judul, setJudul] = useState('')
   const [tanggal, setTanggal] = useState(() => tanggalHariIni())
   const [jenis, setJenis] = useState('organisasi')
@@ -35,23 +84,40 @@ function FormUnggah() {
   const [kirim, setKirim] = useState(false)
   const [error, setError] = useState('')
   const [seret, setSeret] = useState(false)
+  const perekam = usePerekam()
+  const rekam = mode === 'rekam'
+  const hasilRekam = rekam && perekam.tahap === 'selesai' ? perekam.hasil : null
+  const tampilkanData = !rekam || !!hasilRekam // di mode rekam, data rapat diisi setelah rekaman berhenti
+  const tertunda = perekam.tahap === 'siap' ? perekam.tertunda : []
 
   async function submit(e) {
     e.preventDefault()
-    if (!file) return setError('Pilih file rekaman dulu.')
+    let berkas = file
+    if (rekam) {
+      if (!hasilRekam) return
+      // Hasil rekaman dikirim sebagai file biasa: API dan alur pemrosesan sama dengan unggah file
+      berkas = new File([hasilRekam.blob], namaBerkas(hasilRekam.mulai, hasilRekam.ekstensi), { type: hasilRekam.jenis })
+    } else if (!file) {
+      return setError('Pilih file rekaman dulu.')
+    }
     setKirim(true)
     setError('')
     const fd = new FormData()
     fd.append('judul', judul)
     fd.append('tanggal', tanggal)
     fd.append('jenis', jenis)
-    fd.append('file', file)
+    fd.append('file', berkas)
     try {
       // Langsung ke halaman rapat: progres → notulen → chat
       const r = await api.unggah(fd)
+      if (rekam) await perekam.selesaiUnggah() // salinan di browser tidak diperlukan lagi
       navigate(`/rapat/${r.id}`)
     } catch (err) {
-      setError(err.message)
+      setError(
+        rekam
+          ? `Gagal mengunggah: ${err.message.replace(/\.$/, '')}. Rekaman masih tersimpan di browser ini; tekan Unggah dan proses lagi.`
+          : err.message,
+      )
       setKirim(false)
     }
   }
@@ -72,82 +138,123 @@ function FormUnggah() {
         <Upload aria-hidden className="size-5 text-ungu" />
         Unggah rekaman rapat
       </h2>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-        <label className={`${KELAS_LABEL} sm:col-span-2 lg:col-span-1 xl:col-span-2`}>
-          Judul rapat
-          <input
-            required
-            value={judul}
-            onChange={(e) => setJudul(e.target.value)}
-            className={KELAS_INPUT}
-            placeholder="Contoh: Rapat persiapan seminar"
-          />
-        </label>
-        <label className={KELAS_LABEL}>
-          Tanggal
-          <input type="date" required value={tanggal} onChange={(e) => setTanggal(e.target.value)} className={KELAS_INPUT} />
-        </label>
-        <label className={KELAS_LABEL}>
-          Jenis rapat
-          <select value={jenis} onChange={(e) => setJenis(e.target.value)} className={KELAS_INPUT}>
-            {Object.entries(LABEL_JENIS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="sm:col-span-2 lg:col-span-1 xl:col-span-2">
-          <span id="label-file" className={KELAS_LABEL}>
-            File rekaman (mp3, wav, m4a, webm)
-          </span>
-          <label
-            onDragOver={(e) => {
-              e.preventDefault()
-              setSeret(true)
+      {tertunda.length > 0 && (
+        <PemulihanRekaman
+          daftar={tertunda}
+          onPulihkan={(s) => {
+            setMode('rekam')
+            setError('')
+            perekam.pulihkan(s)
+          }}
+          onBuang={(s) => {
+            if (window.confirm('Buang rekaman ini? Rekaman yang dibuang tidak bisa dikembalikan.')) perekam.buangTertunda(s.id)
+          }}
+        />
+      )}
+      <div role="group" aria-label="Sumber rekaman" className="grid grid-cols-2 gap-1 rounded-xl border border-lavender-garis bg-latar p-1">
+        {MODE_SUMBER.map(([k, label, Ikon]) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={mode === k}
+            disabled={perekam.sedangMerekam && mode !== k}
+            title={perekam.sedangMerekam && mode !== k ? 'Hentikan rekaman dulu' : undefined}
+            onClick={() => {
+              setMode(k)
+              setError('')
             }}
-            onDragLeave={() => setSeret(false)}
-            onDrop={jatuhkan}
-            className={`mt-1 flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ungu ${
-              seret ? 'border-ungu bg-lavender' : 'border-ungu/40 bg-latar hover:border-ungu hover:bg-lavender/60'
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-ket font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              mode === k ? 'bg-ungu text-white' : 'text-ungu-tua hover:bg-lavender hover:text-ungu-gelap'
             }`}
           >
-            <input
-              type="file"
-              accept=".mp3,.wav,.m4a,.webm,audio/*"
-              aria-labelledby="label-file"
-              onChange={(e) => {
-                setFile(e.target.files[0] || null)
-                setError('')
-              }}
-              className="sr-only"
-            />
-            {file ? (
-              <>
-                <FileAudio aria-hidden className="size-7 text-ungu" />
-                <span className="max-w-full font-semibold break-all text-ungu-gelap">{file.name}</span>
-                <span className="text-ket text-ungu-tua">{ukuranFile(file.size)} · klik untuk mengganti</span>
-              </>
-            ) : (
-              <>
-                <CloudUpload aria-hidden className="size-7 text-ungu" />
-                <span className="font-semibold text-ungu-gelap">
-                  Seret file ke sini atau <span className="text-ungu underline">pilih file</span>
-                </span>
-                <span className="text-ket text-ungu-tua">Rekaman rapat dengan izin peserta</span>
-              </>
-            )}
-          </label>
-        </div>
+            <Ikon aria-hidden className="size-4" />
+            {label}
+          </button>
+        ))}
       </div>
+      {rekam && <PanelRekam p={perekam} />}
+      {tampilkanData && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          <label className={`${KELAS_LABEL} sm:col-span-2 lg:col-span-1 xl:col-span-2`}>
+            Judul rapat
+            <input
+              required
+              value={judul}
+              onChange={(e) => setJudul(e.target.value)}
+              className={KELAS_INPUT}
+              placeholder="Contoh: Rapat persiapan seminar"
+            />
+          </label>
+          <label className={KELAS_LABEL}>
+            Tanggal
+            <input type="date" required value={tanggal} onChange={(e) => setTanggal(e.target.value)} className={KELAS_INPUT} />
+          </label>
+          <label className={KELAS_LABEL}>
+            Jenis rapat
+            <select value={jenis} onChange={(e) => setJenis(e.target.value)} className={KELAS_INPUT}>
+              {Object.entries(LABEL_JENIS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!rekam && (
+            <div className="sm:col-span-2 lg:col-span-1 xl:col-span-2">
+              <span id="label-file" className={KELAS_LABEL}>
+                File rekaman (mp3, wav, m4a, webm)
+              </span>
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setSeret(true)
+                }}
+                onDragLeave={() => setSeret(false)}
+                onDrop={jatuhkan}
+                className={`mt-1 flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ungu ${
+                  seret ? 'border-ungu bg-lavender' : 'border-ungu/40 bg-latar hover:border-ungu hover:bg-lavender/60'
+                }`}
+              >
+                <input
+                  type="file"
+                  accept=".mp3,.wav,.m4a,.webm,audio/*"
+                  aria-labelledby="label-file"
+                  onChange={(e) => {
+                    setFile(e.target.files[0] || null)
+                    setError('')
+                  }}
+                  className="sr-only"
+                />
+                {file ? (
+                  <>
+                    <FileAudio aria-hidden className="size-7 text-ungu" />
+                    <span className="max-w-full font-semibold break-all text-ungu-gelap">{file.name}</span>
+                    <span className="text-ket text-ungu-tua">{ukuranFile(file.size)} · klik untuk mengganti</span>
+                  </>
+                ) : (
+                  <>
+                    <CloudUpload aria-hidden className="size-7 text-ungu" />
+                    <span className="font-semibold text-ungu-gelap">
+                      Seret file ke sini atau <span className="text-ungu underline">pilih file</span>
+                    </span>
+                    <span className="text-ket text-ungu-tua">Rekaman rapat dengan izin peserta</span>
+                  </>
+                )}
+              </label>
+            </div>
+          )}
+        </div>
+      )}
       {error && (
         <KotakPesan nada="galat" role="alert">
           <p>{error}</p>
         </KotakPesan>
       )}
-      <Tombol type="submit" disabled={kirim} ikon={Upload} className="w-full sm:w-auto lg:w-full xl:w-auto">
-        {kirim ? 'Mengunggah...' : 'Unggah dan proses'}
-      </Tombol>
+      {tampilkanData && (
+        <Tombol type="submit" disabled={kirim} ikon={Upload} className="w-full sm:w-auto lg:w-full xl:w-auto">
+          {kirim ? 'Mengunggah...' : 'Unggah dan proses'}
+        </Tombol>
+      )}
     </Kartu>
   )
 }

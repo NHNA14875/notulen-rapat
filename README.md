@@ -104,7 +104,11 @@ Docker (CPU/GPU, login selalu aktif) dan Cloudflare Tunnel dijelaskan di [DEPLOY
 
 ## 5. Cara memakai
 
-1. **Daftar rapat** (halaman awal): isi judul, tanggal, dan jenis rapat (organisasi/kampus/publik/lainnya), pilih file rekaman (mp3, wav, m4a, webm), lalu klik **Unggah dan proses**.
+1. **Daftar rapat** (halaman awal): pilih **Unggah file** atau **Rekam langsung**.
+   - **Unggah file:** isi judul, tanggal, dan jenis rapat (organisasi/kampus/publik/lainnya), pilih file rekaman (mp3, wav, m4a, webm), lalu klik **Unggah dan proses**.
+   - **Rekam langsung:** centang izin peserta, pilih mikrofon (bisa dicoba dulu dengan **Cek mikrofon**), lalu klik **Mulai merekam**. Selama merekam tersedia tombol **Jeda**, **Lanjut**, dan **Berhenti**. Setelah berhenti, putar ulang rekamannya, isi judul, tanggal, dan jenis rapat, lalu klik **Unggah dan proses**. Pemrosesannya sama dengan file biasa.
+   - Rekaman langsung disimpan otomatis di browser setiap 5 detik. Bila tab tertutup atau browser crash, buka lagi halaman daftar rapat lalu pilih **Pulihkan**. Bila unggahan gagal (mis. jaringan putus), rekaman tetap ada; klik **Unggah dan proses** lagi.
+   - Rekam langsung hanya bisa dipakai di `http://localhost` atau alamat HTTPS (misalnya Cloudflare Tunnel, lihat [DEPLOY.md](DEPLOY.md)). Selama merekam, layar dijaga tetap menyala bila browser mendukung.
 2. Aplikasi langsung membuka **halaman rapat**. Progresnya: *Menunggu → Transkripsi → Menyusun notulen → Selesai*. Rekaman 15 menit butuh ±1–1,5 menit di RTX 5060 (transkripsi ±50 detik, notulen ±20–40 detik).
 3. **Periksa notulen.** Label hijau *terbukti* berarti kutipannya ditemukan di transkrip. Label merah *perlu diperiksa* berarti kutipannya tidak ditemukan, jadi notulis wajib mengecek poin itu.
    - Klik **▶ menit** untuk memutar rekaman dari titik itu. Transkrip di samping ikut bergulir ke kalimat tersebut.
@@ -149,6 +153,12 @@ Tangkapan layar semua halaman (desktop 1366 px dan HP 390 px) dari salinan rapat
 .venv\Scripts\python.exe -m tests.manual.tangkap_layar_ui
 ```
 
+Uji **Rekam langsung** di desktop dan HP dengan mikrofon tiruan, tanpa kuota LLM. Mikrofon tiruan memutar 40 detik pertama rekaman rapat dummy. Hasil rekaman diproses lewat alur asli dengan Whisper lokal dan LLM tiruan. Butuh `npm run build`. Tangkapan layarnya juga disimpan di `data\screenshot-ui\`:
+
+```powershell
+.venv\Scripts\python.exe -m tests.manual.uji_rekam
+```
+
 Periksa sintaks Dockerfile dan docker-compose tanpa Docker: `.venv\Scripts\python.exe -m tests.manual.cek_docker`.
 
 ### Uji akhir A (manual) vs B (sistem)
@@ -169,6 +179,7 @@ Semua data uji (isian, hasil sistem, lembar, hasil) disimpan di `data\eval\`, ja
 - Semua rekaman, transkrip, database, dan indeks Chroma ada di `data/`. Folder ini **tidak di-commit** karena rekaman rapat bersifat pribadi.
 - `data/latihan/` berisi rekaman untuk memperbaiki prompt. `data/uji/` khusus untuk uji akhir dan **tidak pernah** dipakai untuk memperbaiki prompt.
 - `data/eval/` berisi isian tim, hasil sistem, lembar penilaian, dan hasil uji akhir. Isinya juga tidak di-commit.
+- Hasil **Rekam langsung** disimpan sementara di IndexedDB browser yang merekam, sampai berhasil diunggah atau dibuang. Di komputer atau HP bersama, jangan tinggalkan rekaman yang belum diunggah.
 
 ## 8. Masalah umum
 

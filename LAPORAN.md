@@ -19,8 +19,9 @@
 | + | Tambahan: redesain UI (palet PPT, nama tampilan "Notulen Berbukti") | SELESAI (murni tampilan; semua uji lama lulus) |
 | + | Tambahan: perbaikan redesain UI (Masuk, panel menempel, tab HP, kartu pemakaian LLM) | SELESAI (tanpa kuota Groq; semua uji lulus) |
 | + | Tambahan: tanggal dan jam selalu WIB (formulir unggah, ekspor, batas harian) | SELESAI (tanpa kuota Groq; semua uji lulus) |
+| + | Tambahan: rekam langsung dari browser (ditarik dari Fase 9 atas permintaan Hanif) | SELESAI (tanpa kuota Groq; backend/API dan waktu RQ2 tidak berubah; semua uji lulus) |
 | 8 | Laporan akhir teknis | BELUM |
-| 9 | Versi HP (PWA, rekam dari HP, APK) | BELUM (dikerjakan setelah uji akhir dan Fase 8) |
+| 9 | Versi HP (PWA, rekam dari HP, APK) | SEBAGIAN (rekam langsung sudah dikerjakan lebih awal atas permintaan Hanif; PWA dan APK menunggu uji akhir dan Fase 8) |
 
 ## BUTUH TINDAKAN HANIF
 
@@ -41,6 +42,7 @@
    4. Dua orang menyusun kunci jawaban secara terpisah, `lembar_penilaian.py banding-kunci` membandingkannya, dan orang ketiga menengahi.
    5. Jalankan `lembar_penilaian.py buat`. Penilai mengisi lembar Excel tanpa melihat `sumber_RAHASIA.csv`.
    6. Jalankan `hitung_metrik.py`. Bila statusnya **LENGKAP**, kabari saya "lanjut Fase 8".
+6. **(Opsional, tidak menghalangi uji akhir) Coba Rekam langsung di HP sungguhan.** Yang sudah diuji baru Edge dengan mikrofon tiruan. Di HP, aplikasi harus dibuka lewat HTTPS (Cloudflare Tunnel, `DEPLOY.md` bagian a, dengan `AUTH_AKTIF=true`). Kabari saya bila ada yang aneh, terutama di iPhone/Safari.
 
 ---
 
@@ -1287,3 +1289,145 @@ Keputusan:
 2. Test backend versi pertama membekukan jam di 14 Desember 05.30 WIB, yang kebetulan sama dengan tanggal WIB hari ini. Akibatnya, kode lama `date.today()` bisa lolos.
    - Solusi: jam dibekukan di 1 Maret 2030 05.30 WIB. Tanggal ini jauh dari hari ini, dan sekaligus menguji pergantian bulan.
 3. Langkah "seluler" di `uji_e2e_browser.py` tetap tidak dijalankan, dengan alasan yang sama seperti di bagian sebelumnya (port 5173/8000 dipakai server dev dengan data asli). Pemeriksaan tanggal dan jam sudah tercakup di `tangkap_layar_ui.py` pada salinan dummy.
+
+## Tambahan — Rekam langsung dari browser (ditarik dari Fase 9)   Status: SELESAI
+Permintaan Hanif: fitur rekam langsung dari Fase 9 dikerjakan sekarang, tanpa PWA dan APK. **Ini pengecualian dari urutan di CLAUDE.md**, yang menaruh Fase 9 sesudah uji akhir. Uji akhir belum dimulai, dan alur pemrosesan tidak berubah, jadi aplikasi yang nanti diuji tim tidak berubah di tengah pengujian. Kuota Groq yang terpakai: **0 token**.
+
+Yang tidak berubah (sesuai permintaan):
+- **Backend, API, dan alur pemrosesan.** Tidak ada satu baris pun di `backend/app/` yang diubah. Hasil rekaman dikirim lewat `POST /api/rapat` yang sama, sebagai file biasa (`rekaman-YYYY-MM-DD-HHMM.webm`, atau `.m4a` di Safari). Setelah itu jalurnya sama persis dengan unggah file: ffmpeg → Whisper → notulen → Chroma.
+- **Pencatatan waktu RQ2.** Waktu proses sistem tetap dihitung server sejak file diterima. Waktu notulis tetap dihitung dari membuka halaman rapat sampai menekan **Setujui**. Lama merekam tidak dihitung sebagai waktu sistem maupun waktu notulis.
+
+Yang dibuat:
+- Formulir unggah di halaman daftar rapat sekarang punya pilihan **Unggah file | Rekam langsung**. Selama merekam, pilihan Unggah file dikunci.
+- **Sebelum merekam:**
+  - kotak centang izin peserta wajib dicentang, tombol **Mulai merekam** nonaktif sebelum dicentang;
+  - pilihan mikrofon (bawaan sistem atau mikrofon tertentu);
+  - tombol **Cek mikrofon** untuk melihat level suara sebelum mulai.
+- **Saat merekam:**
+  - durasi berjalan;
+  - meter level suara berbentuk gelombang 21 batang, motif yang sama dengan logo dan halaman Masuk (tiga batang tengah kuning);
+  - tombol **Jeda**, **Lanjut**, dan **Berhenti**;
+  - peringatan bila mikrofon tidak menangkap suara selama 8 detik.
+- **Pengaman selama merekam:**
+  - potongan rekaman disimpan ke IndexedDB setiap 5 detik;
+  - layar dijaga tetap menyala lewat Wake Lock. Bila browser tidak mendukung atau menolak, rekaman tetap berjalan dan muncul pesan untuk mengatur layar agar tidak mati;
+  - peringatan browser sebelum menutup atau memuat ulang tab;
+  - konfirmasi sebelum pindah ke halaman lain lewat tautan di aplikasi.
+- **Setelah berhenti:** rekaman bisa diputar ulang, lalu notulis mengisi judul, tanggal (bawaan: hari ini, WIB), dan jenis rapat, dan menekan **Unggah dan proses**. Ada juga tombol **Buang dan rekam ulang**.
+  - Bila unggahan gagal (jaringan putus atau server mati), pesan galat tampil dan rekaman tetap ada di halaman dan di IndexedDB. Notulis tinggal menekan **Unggah dan proses** lagi.
+  - Salinan di IndexedDB baru dihapus setelah server menerima file.
+- **Pemulihan:** bila tab tertutup atau browser crash, rekaman yang belum terunggah ditawarkan saat halaman daftar rapat dibuka lagi (**Pulihkan** atau **Buang**). Isinya utuh sampai potongan 5 detik terakhir yang tersimpan.
+- **Pesan yang jelas** untuk tiga keadaan:
+  - izin mikrofon ditolak, disertai cara mengizinkannya lagi;
+  - halaman bukan `localhost`/HTTPS, menyebut alamat halaman dan bahwa Unggah file tetap bisa dipakai;
+  - tidak ada mikrofon, mikrofon dipakai aplikasi lain, atau mikrofon yang dipilih sudah dicabut.
+
+File baru:
+- `frontend/src/rekaman.js`: logika murni (pemilihan format, nama berkas WIB, pesan galat, level suara, pendeteksi sunyi) dan penyimpanan IndexedDB.
+- `frontend/src/hooks/usePerekam.js`: MediaRecorder, pilihan mikrofon, Wake Lock, peringatan tutup tab, dan pemulihan.
+- `frontend/src/components/PanelRekam.jsx`: tampilan panel rekam dan meter level suara.
+- `frontend/tests/rekaman.test.js`: 8 test baru.
+- `backend/tests/manual/server_llm_tiruan.py`: server uji dengan LLM tiruan dan STT lokal.
+- `backend/tests/manual/uji_rekam.py`: uji browser.
+
+File yang diubah:
+- `frontend/src/pages/DaftarRapat.jsx`: pilihan sumber rekaman dan tawaran pemulihan.
+- `README.md`: cara memakai, privasi, dan cara menguji.
+- `DEPLOY.md`: rekam dari HP butuh HTTPS.
+- `eval/PANDUAN_UJI.md`: rekaman uji tetap berupa file di `data\uji\`. Rekam langsung tidak dipakai untuk uji akhir, karena hasilnya langsung diunggah dan diproses (memakai kuota di luar jadwal) dan tidak masuk ke `data\uji\`.
+
+Cara mencoba:
+- Tidak ada yang perlu diubah di `.env`.
+- Jalankan aplikasi seperti biasa (`.\run_dev.ps1`), buka http://localhost:5173, lalu pilih **Rekam langsung** di formulir unggah.
+- Dari HP, buka lewat alamat HTTPS (Cloudflare Tunnel, `DEPLOY.md` bagian a). Lewat `http://<IP-laptop>` browser menolak akses mikrofon, dan aplikasi menampilkan pesannya.
+- Uji otomatis: `cd frontend; npm test; npm run build`, lalu `cd ..\backend; .\.venv\Scripts\python.exe -m tests.manual.uji_rekam`.
+
+Hasil uji (semua tanpa kuota Groq):
+
+| Uji | Hasil |
+|---|---|
+| `uji_rekam` (baru): Edge headless dengan mikrofon tiruan Playwright, desktop 1366 px dan HP 390 px | **101/101** |
+| `npm test` frontend | **41/41** (33 lama + 8 baru di `rekaman.test.js`) |
+| `pytest` backend | **209 passed** (tidak ada kode backend yang berubah) |
+| `tangkap_layar_ui` / `uji_e2e_login` / `uji_ui_notulen` / `uji_ui_chat --tiruan` | **87/87**, **32/32**, **12/12**, **8/8**. Halaman daftar rapat sekarang punya pilihan Unggah file / Rekam langsung, dan semua uji lama tetap lulus |
+| `npm run lint` / `npm run build` | lulus; hanya peringatan lama `set-state-in-effect` di `DetailRapat.jsx:114` |
+
+Cara kerja `uji_rekam`:
+- Server uji berjalan di port 8016 dalam mode produksi, dengan folder data sementara (dihapus di akhir). LLM-nya tiruan dan STT-nya Whisper lokal.
+- Mikrofon tiruan: Edge dengan `--use-fake-device-for-media-stream` dan `--use-file-for-fake-audio-capture` memutar 40 detik pertama audio rapat dummy. Browser melihat tiga mikrofon: *Fake Default Audio Input*, *Fake Audio Input 1*, dan *Fake Audio Input 2*.
+- Setiap hasil rekaman diunggah lewat formulir, lalu diproses sungguhan sampai status *Selesai*.
+
+| Yang dicek | Desktop 1366 px | HP 390 px |
+|---|---|---|
+| **Mulai merekam** nonaktif sebelum izin peserta dicentang, aktif sesudahnya | lulus | lulus |
+| Nama mikrofon muncul setelah izin diberikan; meter bergerak saat **Cek mikrofon** | level maks 0,90 | level maks 0,89 |
+| Meter gelombang bergerak saat merekam | level maks 0,73 | level maks 0,72 |
+| Potongan pertama tersimpan di IndexedDB saat masih merekam | pada detik 5,0 (36,6 KB) | pada detik 5,0 (36,6 KB) |
+| Mikrofon yang dipilih (*Fake Audio Input 2*) benar-benar dipakai | lulus | lulus |
+| Layar dijaga tetap menyala (Wake Lock) | aktif | aktif |
+| Pilihan **Unggah file** dikunci selama merekam | lulus | lulus |
+| Peringatan browser sebelum menutup tab | lulus | lulus |
+| Konfirmasi sebelum pindah halaman; bila batal, rekaman tetap berjalan | lulus | lulus |
+| **Jeda** menghentikan durasi, **Lanjut** menjalankannya lagi | 10.966 → 10.966 ms, lalu 13.970 ms | 10.982 → 10.982 ms, lalu 13.984 ms |
+| Putar ulang: durasi terbaca (bukan tak terhingga) dan audio berputar | 13,9 detik | 13,9 detik |
+| Tanggal bawaan = hari ini (WIB) | 2026-12-14 | 2026-12-14 |
+| Diproses dengan alur yang sama sampai *Selesai*; durasi audio di server ≈ durasi rekaman | 13,98 detik vs 13,9 detik | 13,98 detik vs 13,9 detik |
+| Nama berkas di server | `rekaman-2026-12-14-0628.webm` | `rekaman-2026-12-14-0630.webm` |
+| Transkrip Whisper berisi ucapan dari mikrofon | "…rapat persiapan seminar nasional himpunan mahasiswa. agenda hari ini ada tiga…" | sama |
+| Salinan di IndexedDB dihapus setelah berhasil diunggah | lulus | lulus |
+| Pemulihan setelah rekaman terputus | browser crash (11 proses Edge dimatikan paksa): 10,0 detik dipulihkan dari 10,1 detik yang tersimpan, lalu diproses sampai *Selesai* | tab ditutup paksa: 11,0 detik dipulihkan, lalu diproses sampai *Selesai* |
+| Pesan bila halaman bukan localhost/HTTPS (`http://rekam.uji:8016`) | lulus | lulus |
+| Pesan bila izin mikrofon ditolak, lalu kembali ke tahap awal | lulus | lulus |
+| Tanpa geser horizontal di semua tangkapan layar | lulus | lulus |
+
+Cek tambahan di desktop saja:
+- **Unggah gagal:** server dibuat membalas 503. Pesan galat tampil, rekaman tetap di halaman dan di IndexedDB, dan unggahan berikutnya berhasil.
+- **Buang:** rekaman yang dibuang hilang dari IndexedDB.
+- **Wake Lock ditolak browser:** rekaman tetap berjalan, dan pesan "Atur layar agar tidak mati otomatis" tampil.
+- **Bawaan sistem:** nama mikrofon yang merekam tetap tampil (*Fake Default Audio Input*).
+- **Mikrofon sunyi** (file audio hening): peringatan muncul pada detik 8,0.
+
+Cek akhir:
+- Tidak ada error JavaScript.
+- Notulen dibuat oleh LLM tiruan (`tiruan/uji-rekam`).
+- Catatan pemakaian token di server uji kosong.
+- `data/penggunaan_llm.jsonl` asli tidak bertambah (11 → 11 baris).
+
+Tangkapan layar ada di `data/screenshot-ui/` (tidak di-commit), awalan `desktop_` dan `hp_`:
+`23_rekam_awal`, `23b_rekam_cek_mikrofon`, `24_rekam_berjalan`, `24b_rekam_layar_ditolak`, `25_rekam_jeda`, `26_rekam_selesai`, `26b_rekam_unggah_gagal`, `27_rekam_diproses`, `28_rekam_pulihkan`, `29_rekam_izin_ditolak`, `30_rekam_tidak_aman`, dan `31_rekam_sunyi`. File `24b`, `26b`, dan `31` hanya ada untuk desktop. Semua sudah saya periksa satu per satu.
+
+Tiga perbaikan dari pemeriksaan tangkapan layar:
+1. Nama mikrofon tidak tampil saat memakai *Bawaan sistem*. Sekarang yang ditampilkan adalah nama mikrofon yang benar-benar merekam.
+2. Tanggal rekaman di tawaran pemulihan terjepit di samping tombol. Sekarang tombolnya pindah ke baris sendiri.
+3. Pesan unggah gagal hanya mengulang pesan server. Sekarang ditambah "Rekaman masih tersimpan di browser ini; tekan Unggah dan proses lagi."
+
+Pemulihan di HP menghasilkan audio lebih panjang (11,0 detik) daripada yang tersimpan saat dicek (10,1 detik). Saat tab ditutup, browser masih sempat menjalankan `pagehide`, dan aplikasi memakai kesempatan itu untuk menyimpan potongan terakhir. Saat browser crash, kesempatan itu tidak ada, jadi yang tersisa adalah potongan 5 detik terakhir yang tersimpan.
+
+Keputusan:
+- **Format:** `audio/webm;codecs=opus` bila didukung (Chrome, Edge, Firefox). Safari memakai `audio/mp4` (AAC) dan dikirim dengan nama `.m4a`, ekstensi yang sudah diterima backend. Jadi `FORMAT_AUDIO` tidak perlu diubah.
+- **64 kbps.** Rapat 30 menit ≈ 14 MB; di uji, 14 detik rekaman = 107 KB. Ukuran ini jauh di bawah batas unggahan Cloudflare (±100 MB), dan lebih dari cukup untuk Whisper, yang memakai 16 kHz mono.
+- **Peredam gema browser (`echoCancellation`) dimatikan,** sedangkan peredam bising dan penguat otomatis tetap menyala. Peredam gema dibuat untuk panggilan video dan bisa memotong suara peserta yang jauh dari mikrofon, padahal di rapat tidak ada suara balik dari speaker.
+- **Potongan 5 detik, disimpan sebagai ArrayBuffer dengan `durability: 'strict'`.** Paling banyak ±5 detik terakhir yang bisa hilang bila browser crash. Potongan yang disambung kembali tetap menjadi file webm utuh, sudah dicek dengan ffmpeg dan di uji pemulihan.
+- **Durasi di pemutar.** Chrome tidak menulis durasi di file webm hasil MediaRecorder, sehingga pemutar menampilkan durasi tak terhingga dan tidak bisa digeser. Durasinya dihitung dulu oleh browser sebelum diputar. Di server, ffmpeg tetap membaca durasi yang benar; terbukti dari durasi audio di server yang sama dengan durasi rekaman.
+- **Konfirmasi pindah halaman lewat penangkap klik tautan.** `useBlocker` dari react-router hanya bisa dipakai dengan data router, sedangkan aplikasi ini memakai `BrowserRouter`. Tombol Kembali browser tidak ditahan; rekaman berhenti tetapi tetap bisa dipulihkan.
+- **Tidak memakai `navigator.storage.persist()`.** Firefox akan menampilkan dialog izin tambahan. Rekaman hanya disimpan sementara sampai diunggah, jadi penyimpanan biasa sudah cukup.
+- **Server uji memakai LLM tiruan dan Whisper lokal.** Fungsi pemilih provider membaca ulang `.env` setiap kali dipanggil, jadi variabel lingkungan saja tidak cukup untuk mencegah Groq terpakai. Karena itu fungsi pemilih diganti di dalam proses server uji. Uji juga memeriksa bahwa tidak ada pemakaian token yang tercatat, baik di server uji maupun di `data/penggunaan_llm.jsonl` asli.
+- **Mikrofon tiruan** memutar 40 detik pertama audio rapat dummy (rapat 1, judul berawalan "dummy"), bukan rekaman di `data/uji/` atau `data/latihan/`.
+
+### Masalah
+1. Uji versi pertama macet saat mensimulasikan browser crash.
+   - Gejala: perintah DevTools `Page.crash` tidak pernah selesai, sehingga uji berhenti di langkah 5 desktop. Proses uji dihentikan, dan sisa folder sementara dibersihkan.
+   - Penyebab (dugaan): tab sudah mati sebelum sempat membalas perintah itu.
+   - Solusi: browser dijalankan dengan profil terpisah, lalu semua proses Edge milik profil itu dimatikan paksa lewat PowerShell. Cara ini lebih mirip crash sungguhan. Profil yang sama kemudian dibuka lagi untuk menguji pemulihan.
+2. Cek Wake Lock gagal di desktop dan HP (hasil uji kedua 94/96).
+   - Penyebab (pasti): opsi `permissions=["microphone"]` di Playwright memberi izin mikrofon sekaligus **menolak semua izin lain**, termasuk Wake Lock. Ini artefak cara uji, bukan bug aplikasi. Aplikasi sendiri menangani penolakan itu dengan benar: rekaman tetap berjalan dan pesan cadangan tampil.
+   - Solusi: izin mikrofon diberikan lewat flag `--use-fake-ui-for-media-stream`. Uji izin ditolak memakai browser terpisah tanpa flag itu. Keadaan "Wake Lock ditolak" sekarang dicek sebagai kasus sendiri (`24b`).
+3. Folder data sementara uji tertinggal setelah uji selesai.
+   - Penyebab (pasti): file Chroma masih terkunci sesaat setelah server uji dihentikan.
+   - Solusi: penghapusan folder diulang sampai 10 detik. Pada jalankan terakhir tidak ada folder, proses Edge, atau port 8016 yang tertinggal.
+
+### Belum diuji
+- Safari di iPhone/Mac (format mp4/AAC). Logika pemilihan formatnya sudah dites di `rekaman.test.js`, tetapi belum dicoba di perangkat Apple.
+- HP Android sungguhan lewat HTTPS. Yang diuji baru viewport 390 px dengan mikrofon tiruan.
+- Firefox. Yang diuji hanya Edge (Chromium).
+- Mikrofon dicabut di tengah rekaman, dan perilaku browser HP saat layar dikunci atau tab lama berada di latar belakang.

@@ -140,6 +140,7 @@ Lalu jalankan `cloudflared tunnel run notulen`.
 
 - **Ukuran unggahan.** Paket gratis Cloudflare membatasi satu permintaan ±100 MB. MP3/M4A rapat 30 menit biasanya 15–30 MB, jadi aman. WAV mentah 30 menit bisa melebihi 300 MB. Ubah dulu ke MP3/M4A, atau unggah langsung di laptop lewat http://127.0.0.1:8000.
 - **Lapisan tambahan (opsional).** Bila memakai tunnel bernama, Cloudflare Zero Trust → Access bisa mewajibkan email tertentu sebelum halaman login tampil.
+- **Rekam langsung dari HP** butuh alamat HTTPS seperti tunnel ini. Lewat `http://<IP-laptop>:8000` di jaringan lokal, browser menolak akses mikrofon dan aplikasi menampilkan pesannya.
 - Rekaman tetap tersimpan di `data/` laptop. Kalau `STT_PROVIDER=local`, audio tidak dikirim ke pihak lain. Yang dikirim ke Groq hanya transkrip (untuk notulen dan chatbot).
 
 ---
