@@ -35,6 +35,26 @@ def batas_harian() -> int:
         return 0
 
 
+# Batas token per hari akun Groq (TPD). Groq tidak mengirimkannya lewat header, jadi dibaca dari GROQ_TPD.
+# Nilai bawaan dari dokumentasi Groq (console.groq.com/docs/rate-limits, dibaca 14 Desember 2026), belum
+# diverifikasi untuk akun gratis ini; atur GROQ_TPD bila angka di console.groq.com/settings/limits berbeda.
+_TPD_BAWAAN_GROQ = {"openai/gpt-oss-120b": 200_000}
+
+
+def batas_penyedia() -> Optional[dict]:
+    """Batas harian penyedia LLM (hanya keterangan; yang menghentikan permintaan adalah LLM_BATAS_TOKEN_HARIAN)."""
+    if config.LLM_PROVIDER != "groq":
+        return None
+    teks = os.getenv("GROQ_TPD", "").strip()
+    try:
+        tpd = int(float(teks)) if teks else _TPD_BAWAAN_GROQ.get(config.GROQ_MODEL)
+    except ValueError:
+        tpd = None
+    if not tpd:
+        return None
+    return {"nama": "Groq", "model": config.GROQ_MODEL, "token_harian": tpd, "dari_env": bool(teks)}
+
+
 def _hari_ini() -> str:
     return datetime.now().astimezone().date().isoformat()
 

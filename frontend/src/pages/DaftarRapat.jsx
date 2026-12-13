@@ -1,8 +1,19 @@
-import { CalendarDays, ChevronRight, Clock, CloudUpload, FileAudio, Gauge, Languages, Tag, Upload } from 'lucide-react'
+import {
+  CalendarDays,
+  ChevronRight,
+  Clock,
+  CloudUpload,
+  FileAudio,
+  Gauge,
+  Languages,
+  Tag,
+  TriangleAlert,
+  Upload,
+} from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, formatMenit, formatTanggal, LABEL_JENIS } from '../api.js'
-import { Kartu, KeadaanKosong, Kerangka, KotakPesan, Tombol } from '../components/Dasar.jsx'
+import { Kartu, KeadaanKosong, Kerangka, KotakPesan, Lencana, Tombol } from '../components/Dasar.jsx'
 import { LencanaStatus } from '../components/StatusRapat.jsx'
 import { useJudulHalaman } from '../hooks/useJudulHalaman.js'
 import { KELAS_INPUT, KELAS_LABEL } from '../ui.js'
@@ -144,7 +155,11 @@ function FormUnggah() {
   )
 }
 
-// Pemakaian token LLM hari ini (untuk menjaga kuota gratis penyedia LLM)
+// Pemakaian token LLM hari ini. Batas utama = batas aplikasi (LLM_BATAS_TOKEN_HARIAN), yang benar-benar
+// menolak permintaan baru. Batas penyedia (Groq TPD) hanya keterangan: Groq menghitung seluruh akun.
+const tingkatPakai = (persen) => (persen >= 100 ? 'lewat' : persen >= 80 ? 'dekat' : 'aman')
+const WARNA_BILAH = { aman: 'bg-ungu', dekat: 'bg-kuning', lewat: 'bg-merah' }
+
 function PemakaianLLM({ segarkan }) {
   const [d, setD] = useState(null)
   useEffect(() => {
@@ -154,43 +169,94 @@ function PemakaianLLM({ segarkan }) {
       .catch(() => setD(null))
   }, [segarkan])
   if (!d) return null
-  const angka = (x) => (x || 0).toLocaleString('id-ID')
-  const t = d.total
-  const batas = d.batas_token_harian
-  const persen = batas > 0 ? Math.min(100, (100 * t.token_total) / batas) : 0
-  const warna = persen >= 100 ? 'bg-merah' : persen >= 80 ? 'bg-kuning' : 'bg-ungu'
+  const angka = (x) => Math.round(x || 0).toLocaleString('id-ID')
+  const dipakai = d.total.token_total || 0
+  const batasApp = d.batas_token_harian || 0
+  const penyedia = d.batas_penyedia
+  const batasPenyedia = penyedia?.token_harian || 0
+  const namaPenyedia = penyedia?.nama || d.provider
+  const batasUtama = batasApp || batasPenyedia
+  const persenApp = batasApp ? (100 * dipakai) / batasApp : 0
+  const persenPenyedia = batasPenyedia ? (100 * dipakai) / batasPenyedia : 0
+  const persenUtama = batasApp ? persenApp : persenPenyedia
+  const tingkat = tingkatPakai(Math.max(persenApp, persenPenyedia))
+  const sisa = Math.max(0, batasUtama - dipakai)
+
+  let pesan = null
+  if (persenApp >= 100)
+    pesan = [
+      'galat',
+      'Batas aplikasi hari ini tercapai. Notulen dan pertanyaan chatbot baru ditolak sampai besok. Naikkan LLM_BATAS_TOKEN_HARIAN di .env bila kuota Groq masih cukup.',
+    ]
+  else if (persenPenyedia >= 100)
+    pesan = ['galat', `Pemakaian sudah mencapai batas harian ${namaPenyedia}. Permintaan baru bisa ditolak ${namaPenyedia} sampai kuotanya pulih.`]
+  else if (tingkat === 'dekat')
+    pesan = [
+      'peringatan',
+      `Sisa ${angka(sisa)} token hari ini. Satu rapat 15 menit memakai ±10 ribu token, jadi rapat panjang bisa gagal di tengah jalan. Lanjutkan besok bila perlu.`,
+    ]
+
   return (
-    <Kartu className="p-4 sm:p-5">
-      <h2 className="flex items-center gap-2 text-isi font-bold">
-        <Gauge aria-hidden className="size-5 text-ungu" />
-        Pemakaian LLM hari ini
-      </h2>
+    <Kartu className="p-4 sm:p-5" data-tingkat={tingkat}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-isi font-bold">
+          <Gauge aria-hidden className="size-5 text-ungu" />
+          Pemakaian LLM hari ini
+        </h2>
+        {tingkat !== 'aman' && (
+          <Lencana nada={tingkat === 'lewat' ? 'merah' : 'kuning'} ikon={TriangleAlert}>
+            {tingkat === 'lewat' ? 'Batas tercapai' : 'Mendekati batas'}
+          </Lencana>
+        )}
+      </div>
       <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
-        <span className="text-judul leading-none font-bold">{angka(t.token_total)}</span>
-        <span className="text-ket text-ungu-tua">token{batas ? ` dari ${angka(batas)}` : ''}</span>
+        <span className="text-judul leading-none font-bold">{angka(dipakai)}</span>
+        <span className="text-ket text-ungu-tua">
+          {batasUtama
+            ? `dari ${angka(batasUtama)} token (${batasApp ? 'batas aplikasi' : `batas ${namaPenyedia}`})`
+            : 'token'}
+        </span>
       </p>
-      {batas > 0 && (
+      {batasUtama > 0 && (
         <div
           role="progressbar"
-          aria-label="Pemakaian token terhadap batas harian"
+          aria-label={batasApp ? 'Pemakaian token terhadap batas harian aplikasi' : `Pemakaian token terhadap batas harian ${namaPenyedia}`}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={Math.round(persen)}
+          aria-valuenow={Math.round(persenUtama)}
           className="mt-3 h-2 overflow-hidden rounded-full bg-lavender"
         >
-          <div className={`h-full rounded-full ${warna}`} style={{ width: `${persen}%` }} />
+          <div className={`h-full rounded-full ${WARNA_BILAH[tingkat]}`} style={{ width: `${Math.min(100, persenUtama)}%` }} />
         </div>
       )}
       <p className="mt-2 text-ket text-ungu-tua">
-        {angka(t.permintaan)} permintaan
-        {batas ? (
+        {angka(d.total.permintaan)} permintaan
+        {batasUtama > 0 && (
           <>
             {' '}
-            · sisa <b className="text-ungu-gelap">{angka(d.sisa_token)}</b> token
+            · sisa <b className="text-ungu-gelap">{angka(sisa)}</b> token
           </>
-        ) : null}
+        )}
       </p>
-      <p className="mt-1 text-ket text-ungu-tua">Penyedia: {d.provider}. Dihitung dari notulen dan chat aplikasi ini.</p>
+      {pesan && (
+        <KotakPesan nada={pesan[0]} role={pesan[0] === 'galat' ? 'alert' : undefined} className="mt-3">
+          <p>{pesan[1]}</p>
+        </KotakPesan>
+      )}
+      <div className="mt-3 space-y-1 border-t border-lavender pt-3 text-ket text-ungu-tua">
+        <p>
+          Batas aplikasi:{' '}
+          <b className="text-ungu-gelap">{batasApp ? `${angka(batasApp)} token/hari` : 'tidak diatur'}</b>{' '}
+          (LLM_BATAS_TOKEN_HARIAN)
+        </p>
+        {batasPenyedia > 0 && (
+          <p>
+            Batas {namaPenyedia}: {angka(batasPenyedia)} token/hari untuk seluruh akun
+            {penyedia.dari_env ? ' (GROQ_TPD)' : ''}; {Math.round(persenPenyedia)}% terpakai oleh aplikasi ini.
+          </p>
+        )}
+        <p>Penyedia: {d.provider}. Dihitung dari notulen dan chat aplikasi ini.</p>
+      </div>
     </Kartu>
   )
 }

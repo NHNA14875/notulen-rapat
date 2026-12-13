@@ -61,7 +61,7 @@ def tunggu_selesai(rid, batas=600):
     return r, time.time() - t0
 
 
-def klik_menit_cek(page, tombol, label):
+def klik_menit_cek(page, tombol, label, tab_hp=False):
     tombol.scroll_into_view_if_needed()  # gulir oleh Playwright sendiri tidak dihitung
     page.wait_for_timeout(300)
     y0 = page.evaluate("window.scrollY")
@@ -71,12 +71,15 @@ def klik_menit_cek(page, tombol, label):
     t_audio = page.evaluate("document.querySelector('audio').currentTime")
     m, s = teks.split(":")[-2:]
     target = int(m) * 60 + int(s)
+    y1 = page.evaluate("window.scrollY")
+    if tab_hp:  # HP (< 768 px): transkrip ada di tab sendiri, segmen yang diputar harus langsung terlihat
+        page.get_by_role("button", name="Transkrip", exact=True).click()
+        page.wait_for_timeout(600)
     aktif = page.locator('li[data-aktif="true"]')
     terlihat = page.evaluate("""() => {
         const li = document.querySelector('li[data-aktif="true"]'); if (!li) return null;
         const ul = li.parentElement; const a = li.getBoundingClientRect(), b = ul.getBoundingClientRect();
-        return a.top >= b.top - 1 && a.bottom <= b.bottom + 1; }""")
-    y1 = page.evaluate("window.scrollY")
+        return a.height > 0 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1; }""")
     cek(f"{label}: klik ▶ {teks} → audio lompat", abs(t_audio - target) < 2.5, f"audio {t_audio:.1f} s, target {target}")
     if terlihat is not None:
         cek(f"{label}: segmen transkrip disorot & terlihat di panel", aktif.count() == 1 and terlihat)
@@ -249,7 +252,7 @@ def alur_seluler(browser):
     tombol = notulen.get_by_title("Putar rekaman dari menit ini")
     if tombol.count() > 3:
         tombol.nth(3).scroll_into_view_if_needed()
-        klik_menit_cek(page, tombol.nth(3), "seluler")
+        klik_menit_cek(page, tombol.nth(3), "seluler", tab_hp=True)
     ctx.close()
 
 

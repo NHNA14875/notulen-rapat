@@ -175,8 +175,10 @@ def buat_app() -> FastAPI:
 
     @app.get("/api/penggunaan-llm", dependencies=[Depends(wajib_login)])
     def penggunaan_llm(tanggal: str = ""):
-        """Pemakaian token LLM aplikasi ini per hari (bawaan: hari ini) dan batas harian bila diatur."""
-        return {"provider": config.LLM_PROVIDER, **kuota.ringkasan(tanggal or None)}
+        """Pemakaian token LLM aplikasi ini per hari (bawaan: hari ini), batas harian aplikasi bila diatur,
+        dan batas harian penyedia (Groq TPD) sebagai keterangan."""
+        return {"provider": config.LLM_PROVIDER, **kuota.ringkasan(tanggal or None),
+                "batas_penyedia": kuota.batas_penyedia()}
 
     if produksi:
         pasang_frontend(app, config.FRONTEND_DIST)

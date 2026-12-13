@@ -27,13 +27,19 @@ export default function Masuk({ onMasuk }) {
   }
 
   return (
-    <main className="di-gelap relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-ungu-gelap px-4 py-10">
-      {/* Motif gelombang suara di latar. HP: gelombang utuh di bawah kartu (di tengah layar ia tertutup kartu dan hanya tampak potongan di tepi);
-          layar lebar: besar di belakang kartu */}
-      <Gelombang className="pointer-events-none absolute bottom-6 left-1/2 h-20 w-[92vw] -translate-x-1/2 opacity-30 sm:top-1/2 sm:bottom-auto sm:h-[46vh] sm:max-h-96 sm:w-[110vw] sm:max-w-none sm:-translate-y-1/2 sm:opacity-25" />
-      <div className="relative w-full max-w-sm">
-        <div className="mb-6 flex justify-center text-white">
+    <main className="di-gelap flex min-h-screen items-center justify-center bg-ungu-gelap px-4 py-10">
+      {/* Motif gelombang suara memakai warna padat (tanpa opacity, agar kuning #FFC24D tidak bercampur ungu)
+          dan tidak pernah berada di belakang kartu: layar lebar di kolom kiri, HP di bawah kartu. */}
+      <div className="grid w-full max-w-sm items-center gap-8 lg:max-w-5xl lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-16">
+        <div className="flex flex-col items-center text-white lg:items-start">
           <Logo ukuran="lg" />
+          <p className="mt-6 hidden max-w-md text-[28px] leading-tight font-bold lg:block">
+            Notulen rapat dengan bukti di setiap poin.
+          </p>
+          <p className="mt-3 hidden max-w-md text-isi text-lavender lg:block">
+            Setiap keputusan, tugas, dan poin penting disertai kutipan asli dan menit rekamannya.
+          </p>
+          <Gelombang className="mt-10 hidden h-32 w-auto max-w-full lg:block" />
         </div>
         <form onSubmit={submit} className="space-y-4 rounded-2xl bg-white p-6 shadow-melayang sm:p-7">
           <div>
@@ -75,6 +81,7 @@ export default function Masuk({ onMasuk }) {
           </Tombol>
           <p className="text-ket text-ungu-tua">Belum punya akun? Minta pengelola aplikasi membuatkannya.</p>
         </form>
+        <Gelombang className="mx-auto h-14 w-auto max-w-full lg:hidden" />
       </div>
     </main>
   )

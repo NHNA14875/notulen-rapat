@@ -15,6 +15,7 @@ r"""Tangkapan layar UI (redesain) untuk setiap halaman di desktop 1366 px dan HP
       → hanya menyalakan server salinan dummy (untuk uji UI lain, mis. tests.e2e.uji_ui_notulen); Ctrl+C untuk berhenti
 """
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -97,8 +98,16 @@ def server_salinan(rapat_id: int, log_path: Path):
 
 
 # ---------- Respons tiruan ----------
-PENGGUNAAN_TIRUAN = {"provider": "groq (angka tiruan)", "batas_token_harian": 200000, "sisa_token": 47660,
-                     "total": {"token_total": 152340, "token_masuk": 0, "token_keluar": 0, "permintaan": 37}}
+# Batas aplikasi 150.000 (seperti LLM_BATAS_TOKEN_HARIAN di .env uji); batas Groq = bawaan GROQ_TPD gpt-oss-120b
+PAKAI_TIRUAN = {"aman": (45210, 14), "dekat": (128400, 31), "lewat": (151200, 37)}
+
+
+def penggunaan_tiruan(tingkat: str = "aman") -> dict:
+    token, permintaan = PAKAI_TIRUAN[tingkat]
+    return {"provider": "groq (angka tiruan)", "batas_token_harian": 150000, "sisa_token": max(0, 150000 - token),
+            "total": {"token_total": token, "token_masuk": 0, "token_keluaran": 0, "permintaan": permintaan},
+            "batas_penyedia": {"nama": "Groq", "model": "openai/gpt-oss-120b", "token_harian": 200000,
+                               "dari_env": False}}
 
 TANPA_SUMBER_TIRUAN = {
     "pertanyaan": "Kapan seminar dilaksanakan?", "ditemukan": True, "tanpa_sumber": True, "sumber": [],
@@ -203,7 +212,7 @@ class Tiruan:
         if p == f"/api/rapat/{rid}/indeks-ulang":
             return route.fulfill(json={"rapat_id": rid, "status": "diantrekan"})
         if p == "/api/penggunaan-llm":
-            return route.fulfill(json=PENGGUNAAN_TIRUAN)
+            return route.fulfill(json=penggunaan_tiruan(k.get("pakai", "aman")))
         if p == "/api/chat" and m == "GET":
             if k.get("chat_kosong"):
                 return route.fulfill(json=[])
@@ -252,6 +261,38 @@ def jalankan(out: Path, rid: int, info: dict):
             cek(f"{ukuran} {nama_file}: tanpa geser horizontal", lebar <= batas, f"scrollWidth {lebar}")
             page.screenshot(path=out / f"{ukuran}_{nama_file}.png", full_page=penuh, animations="disabled")
 
+        def foto_elemen(nama_file, page, ukuran, loc):
+            page.evaluate("document.fonts.ready")
+            page.mouse.move(1, UKURAN[ukuran]["height"] - 2)
+            loc.scroll_into_view_if_needed()
+            page.wait_for_timeout(250)
+            lebar = page.evaluate("document.documentElement.scrollWidth")
+            cek(f"{ukuran} {nama_file}: tanpa geser horizontal", lebar <= UKURAN[ukuran]["width"], f"scrollWidth {lebar}")
+            loc.screenshot(path=out / f"{ukuran}_{nama_file}.png", animations="disabled")
+
+        def buka_tanya(page, u):
+            if u == "hp":  # HP: tab di bawah pemutar audio
+                page.get_by_role("group", name="Bagian halaman rapat").get_by_role("button", name="Tanya", exact=True).click()
+            else:
+                page.get_by_role("button", name="Tanya rapat ini").click()
+
+        # Posisi bilah audio yang menempel dan panel samping (transkrip/chat) di layar saat ini
+        UKUR_PANEL = """() => {
+            const bar = document.querySelector('[data-bilah-audio]').getBoundingClientRect();
+            const el = document.querySelector('[data-panel-samping]'); const p = el.getBoundingClientRect();
+            const isi = el.querySelector('ul') || el.querySelector('form');
+            const form = el.querySelector('form');
+            return {barBawah: bar.bottom, atas: p.top, bawah: p.bottom, layar: innerHeight, terlihat: p.height > 0,
+                    gulirSendiri: !!isi && el.querySelector('ul') ? isi.scrollHeight > isi.clientHeight : null,
+                    formBawah: form ? form.getBoundingClientRect().bottom : null}; }"""
+
+        def cek_panel(label, g, setinggi_layar=True):
+            cek(f"{label}: panel tepat di bawah pemutar audio (tidak tertutup)",
+                g["terlihat"] and 0 <= g["atas"] - g["barBawah"] <= 24, f"jarak {g['atas'] - g['barBawah']:.0f} px")
+            if setinggi_layar:
+                cek(f"{label}: panel setinggi sisa layar", 0 <= g["layar"] - g["bawah"] <= 24,
+                    f"sisa bawah {g['layar'] - g['bawah']:.0f} px")
+
         def notulen(page):
             return page.locator("section", has=page.get_by_role("heading", name="Notulen", exact=True))
 
@@ -273,6 +314,15 @@ def jalankan(out: Path, rid: int, info: dict):
             expect(page.get_by_text(info["judul"]).first).to_be_visible(timeout=15000)
             expect(page.get_by_text("Pemakaian LLM hari ini")).to_be_visible()
             foto("01_daftar", page, u)
+
+        @adegan
+        def pemakaian(page, t, u):
+            for tingkat, nama in (("dekat", "01b_pemakaian_mendekati_batas"), ("lewat", "01c_pemakaian_melewati_batas")):
+                t.atur(pakai=tingkat, daftar_kosong=True)
+                page.goto(f"{BASE}/")
+                kartu = page.locator("section", has=page.get_by_role("heading", name="Pemakaian LLM hari ini"))
+                expect(kartu).to_have_attribute("data-tingkat", tingkat, timeout=10000)
+                foto_elemen(nama, page, u, kartu)
 
         @adegan
         def daftar_memuat(page, t, u):
@@ -317,6 +367,62 @@ def jalankan(out: Path, rid: int, info: dict):
             foto("06_rapat_draf", page, u)
 
         @adegan
+        def panel_menempel(page, t, u):
+            if u != "desktop":
+                return
+            buka_rapat(page, t)
+            expect(notulen(page).get_by_role("button", name="Setujui")).to_be_visible(timeout=15000)
+            page.evaluate("window.scrollTo(0, 1400)")  # notulis sedang membaca poin di bawah
+            page.wait_for_timeout(400)
+            g = page.evaluate(UKUR_PANEL)
+            cek_panel("desktop 1366x900", g)
+            cek("desktop: transkrip bergulir sendiri", g["gulirSendiri"] is True)
+            y0 = page.evaluate("window.scrollY")
+            page.evaluate("(() => { const ul = document.querySelector('[data-panel-samping] ul'); ul.scrollTop = ul.scrollHeight; })()")
+            page.wait_for_timeout(200)
+            cek("desktop: menggulir transkrip tidak menggulir halaman", page.evaluate("window.scrollY") == y0)
+            foto("06b_rapat_panel_menempel", page, u, penuh=False)
+            page.get_by_role("button", name="Tanya rapat ini").click()
+            expect(page.get_by_placeholder("Tulis pertanyaan...")).to_be_visible()
+            page.wait_for_timeout(300)
+            g = page.evaluate(UKUR_PANEL)
+            cek_panel("desktop tab Tanya", g)
+            cek("desktop: kolom pertanyaan terlihat utuh di bawah panel", g["formBawah"] <= g["layar"])
+            foto("06c_rapat_panel_menempel_tanya", page, u, penuh=False)
+            page.set_viewport_size({"width": 1366, "height": 768})  # layar laptop yang umum
+            page.wait_for_timeout(300)
+            cek_panel("desktop 1366x768", page.evaluate(UKUR_PANEL))
+            page.set_viewport_size(UKURAN["desktop"])
+
+        @adegan
+        def tab_hp(page, t, u):
+            if u != "hp":
+                return
+            buka_rapat(page, t)
+            tab = page.get_by_role("group", name="Bagian halaman rapat")
+            expect(tab).to_be_visible(timeout=15000)
+            expect(notulen(page).get_by_role("button", name="Setujui")).to_be_visible()
+            cek("hp: tab Notulen bawaan, panel transkrip disembunyikan",
+                not page.locator("[data-panel-samping]").is_visible())
+            page.evaluate("window.scrollTo(0, 1500)")  # notulis sedang membaca notulen
+            tab.get_by_role("button", name="Transkrip", exact=True).click()
+            page.wait_for_timeout(500)
+            g = page.evaluate(UKUR_PANEL)
+            cek("hp tab Transkrip: notulen disembunyikan", not notulen(page).is_visible())
+            cek_panel("hp tab Transkrip", g)
+            cek("hp: transkrip bergulir sendiri", g["gulirSendiri"] is True)
+            foto("06d_hp_tab_transkrip", page, u, penuh=False)
+            tab.get_by_role("button", name="Tanya", exact=True).click()
+            expect(page.get_by_placeholder("Tulis pertanyaan...")).to_be_visible()
+            page.wait_for_timeout(300)
+            g = page.evaluate(UKUR_PANEL)
+            cek_panel("hp tab Tanya", g)
+            cek("hp: kolom pertanyaan terlihat utuh", g["formBawah"] <= g["layar"])
+            foto("06e_hp_tab_tanya", page, u, penuh=False)
+            tab.get_by_role("button", name="Notulen", exact=True).click()
+            expect(notulen(page)).to_be_visible()
+
+        @adegan
         def rapat_menit(page, t, u):
             buka_rapat(page, t)
             tombol = notulen(page).get_by_title("Putar rekaman dari menit ini")
@@ -324,8 +430,14 @@ def jalankan(out: Path, rid: int, info: dict):
             expect(page.locator('li[data-aktif="true"]')).to_have_count(1)
             page.evaluate("document.querySelector('audio').pause()")
             page.wait_for_timeout(1200)  # gulir halus daftar transkrip selesai
-            if u == "hp":
-                page.locator('li[data-aktif="true"]').scroll_into_view_if_needed()
+            if u == "hp":  # HP: buka tab Transkrip; segmen yang diputar harus langsung terlihat
+                page.get_by_role("group", name="Bagian halaman rapat").get_by_role(
+                    "button", name="Transkrip", exact=True).click()
+                page.wait_for_timeout(500)
+            terlihat = page.evaluate("""() => { const li = document.querySelector('li[data-aktif="true"]');
+                const a = li.getBoundingClientRect(), b = li.parentElement.getBoundingClientRect();
+                return a.height > 0 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1; }""")
+            cek(f"{u}: segmen yang diputar disorot dan terlihat di transkrip", terlihat)
             foto("07_rapat_menit_disorot", page, u, penuh=False)
 
         @adegan
@@ -341,14 +453,14 @@ def jalankan(out: Path, rid: int, info: dict):
         @adegan
         def rapat_chat(page, t, u):
             buka_rapat(page, t)
-            page.get_by_role("button", name="Tanya rapat ini").click()
+            buka_tanya(page, u)
             expect(page.get_by_text("Peringatan: tanpa sumber.")).to_be_visible(timeout=10000)
             foto("09_rapat_chat", page, u)
 
         @adegan
         def rapat_chat_mencari(page, t, u):
             buka_rapat(page, t, chat_tahan=True)
-            page.get_by_role("button", name="Tanya rapat ini").click()
+            buka_tanya(page, u)
             page.get_by_placeholder("Tulis pertanyaan...").fill("Berapa anggaran maksimal yang disepakati?")
             page.get_by_role("button", name="Kirim").click()
             expect(page.get_by_text("Mencari di rekaman...")).to_be_visible()
@@ -361,6 +473,8 @@ def jalankan(out: Path, rid: int, info: dict):
         def rapat_disetujui(page, t, u):
             buka_rapat(page, t)
             panel = notulen(page)
+            # Tunggu notulen termuat dulu: di adegan kedua notulen sudah disetujui (tombolnya "Edit lagi")
+            expect(panel.get_by_role("button", name=re.compile(r"^(Setujui|Edit lagi)$"))).to_be_visible(timeout=15000)
             if panel.get_by_role("button", name="Edit lagi").count():
                 panel.get_by_role("button", name="Edit lagi").click()
             panel.get_by_role("button", name="Setujui").click()
@@ -379,7 +493,7 @@ def jalankan(out: Path, rid: int, info: dict):
         @adegan
         def indeks_ulang(page, t, u):
             buka_rapat(page, t, rapat="belum_diindeks")
-            page.get_by_role("button", name="Tanya rapat ini").click()
+            buka_tanya(page, u)
             page.get_by_role("button", name="Indeks ulang").click()
             expect(page.get_by_text("Indeks sedang dibuat ulang.")).to_be_visible()
             page.get_by_role("button", name="Indeks ulang").evaluate("e => e.scrollIntoView({block: 'center'})")
@@ -404,6 +518,19 @@ def jalankan(out: Path, rid: int, info: dict):
             t.atur(belum_masuk=True)
             page.goto(f"{BASE}/")
             expect(page.get_by_role("button", name="Masuk")).to_be_visible(timeout=10000)
+            g = page.evaluate("""() => {
+                const f = document.querySelector('form').getBoundingClientRect();
+                return [...document.querySelectorAll('main svg')].filter(s => s.getBoundingClientRect().width > 100)
+                  .map(s => { const r = s.getBoundingClientRect();
+                    let op = 1; for (let e = s; e; e = e.parentElement) op *= parseFloat(getComputedStyle(e).opacity);
+                    for (const x of s.querySelectorAll('rect')) op = Math.min(op, parseFloat(getComputedStyle(x).opacity));
+                    return {tumpang: !(r.right <= f.left || r.left >= f.right || r.bottom <= f.top || r.top >= f.bottom),
+                            opacity: op, kuning: [...s.querySelectorAll('rect.fill-kuning')].map(x => getComputedStyle(x).fill)}; });
+            }""")
+            cek(f"{u} Masuk: satu gelombang tampil, tidak tertutup kartu", len(g) == 1 and not g[0]["tumpang"], str(g))
+            cek(f"{u} Masuk: gelombang tanpa transparansi, kuning padat #FFC24D",
+                len(g) == 1 and g[0]["opacity"] == 1 and len(g[0]["kuning"]) >= 3
+                and set(g[0]["kuning"]) == {"rgb(255, 194, 77)"})
             foto("20_masuk", page, u)
             page.get_by_label("Username").fill("notulis")
             page.get_by_label("Sandi").fill("sandi-salah")
@@ -423,7 +550,7 @@ def jalankan(out: Path, rid: int, info: dict):
                 try:
                     f(page, t, u)
                 except Exception as e:  # lanjutkan adegan lain; dicatat sebagai gagal
-                    cek(f"{u} {f.__name__}: adegan berjalan", False, f"{type(e).__name__}: {str(e)[:300]}")
+                    cek(f"{u} {f.__name__}: adegan berjalan", False, f"{type(e).__name__}: {str(e)[:1500]}")
                     t.lepas_tertahan()
         browser.close()
     cek("tanpa error JavaScript", not galat_js, "; ".join(galat_js[:3]))

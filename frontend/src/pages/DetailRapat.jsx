@@ -3,6 +3,7 @@ import {
   CalendarDays,
   Clock,
   DatabaseZap,
+  FileText,
   Headphones,
   Languages,
   MessagesSquare,
@@ -22,6 +23,14 @@ import { useJudulHalaman } from '../hooks/useJudulHalaman.js'
 import { useToast } from '../ui.js'
 
 const kunciSegmen = (s) => s.urutan ?? s.id
+
+// Tab halaman rapat di HP (< 768 px). Konten tab lain hanya disembunyikan dengan CSS (tetap terpasang),
+// jadi isian editor, riwayat chat, dan pencatatan waktu notulis tidak berubah saat berpindah tab.
+const TAB_HP = [
+  ['notulen', 'Notulen', FileText],
+  ['transkrip', 'Transkrip', ScrollText],
+  ['chat', 'Tanya', MessagesSquare],
+]
 
 function TautanKembali() {
   return (
@@ -76,10 +85,13 @@ export default function DetailRapat() {
   const [error, setError] = useState('')
   const [aktif, setAktif] = useState(null)
   const [tab, setTab] = useState('transkrip')
+  const [tabHp, setTabHp] = useState('notulen')
   const [params] = useSearchParams()
   const audioRef = useRef(null)
   const segmenRef = useRef({})
   const daftarSegmenRef = useRef(null)
+  const aktifRef = useRef(null)
+  const kontenRef = useRef(null)
   const sudahLompatAwal = useRef(false)
   useJudulHalaman(rapat?.judul)
 
@@ -108,6 +120,13 @@ export default function DetailRapat() {
     return () => clearInterval(t)
   }, [sedangProses, muat])
 
+  // Gulir hanya daftar transkrip (bukan seluruh halaman), agar notulis tetap di poin yang sedang dibaca
+  const gulirKeSegmen = useCallback((kunci, behavior) => {
+    const ul = daftarSegmenRef.current
+    const li = segmenRef.current[kunci]
+    if (ul && li) ul.scrollTo({ top: li.offsetTop - ul.clientHeight / 2 + li.clientHeight / 2, behavior })
+  }, [])
+
   // Lompat audio ke detik tertentu dan gulir transkrip ke segmen tersebut
   const lompat = useCallback(
     (detik) => {
@@ -123,14 +142,27 @@ export default function DetailRapat() {
       const seg = [...segmen].reverse().find((s) => s.mulai_detik <= detik + 0.05) || segmen[0]
       if (seg) {
         setAktif(kunciSegmen(seg))
-        // Gulir hanya daftar transkrip (bukan seluruh halaman), agar notulis tetap di poin yang sedang dibaca
-        const ul = daftarSegmenRef.current
-        const li = segmenRef.current[kunciSegmen(seg)]
-        if (ul && li) ul.scrollTo({ top: li.offsetTop - ul.clientHeight / 2 + li.clientHeight / 2, behavior: 'smooth' })
+        aktifRef.current = kunciSegmen(seg)
+        gulirKeSegmen(kunciSegmen(seg), 'smooth')
       }
     },
-    [segmen],
+    [segmen, gulirKeSegmen],
   )
+
+  // Transkrip yang baru tampil (tab HP atau tab panel) langsung menunjukkan segmen yang terakhir diputar
+  useEffect(() => {
+    if (tab !== 'transkrip' || aktifRef.current == null) return
+    const f = requestAnimationFrame(() => gulirKeSegmen(aktifRef.current, 'auto'))
+    return () => cancelAnimationFrame(f)
+  }, [tab, tabHp, gulirKeSegmen])
+
+  function pilihTabHp(k) {
+    setTabHp(k)
+    if (k !== 'notulen') setTab(k)
+    // Bila sudah tergulir melewati awal konten, kembali ke awal konten (tepat di bawah bilah yang menempel)
+    const el = kontenRef.current
+    if (el && el.getBoundingClientRect().top < 140) el.scrollIntoView({ block: 'start' })
+  }
 
   // Dibuka dari sumber chat semua rapat: /rapat/:id?t=detik
   useEffect(() => {
@@ -233,7 +265,7 @@ export default function DetailRapat() {
       </Kartu>
 
       {segmen.length > 0 && (
-        <div className="sticky top-0 z-20 -mx-3 bg-latar/90 px-3 py-2 backdrop-blur sm:-mx-4 sm:px-4">
+        <div data-bilah-audio className="sticky top-0 z-20 -mx-3 space-y-2 bg-latar/90 px-3 py-2 backdrop-blur sm:-mx-4 sm:px-4">
           <div className="flex items-center gap-3 rounded-kartu border border-lavender-garis bg-white py-1.5 pr-1.5 pl-3 shadow-kartu">
             <span className="hidden items-center gap-2 text-ket font-semibold text-ungu-tua sm:inline-flex">
               <Headphones aria-hidden className="size-4 text-ungu" />
@@ -241,33 +273,62 @@ export default function DetailRapat() {
             </span>
             <audio ref={audioRef} controls src={api.audioUrl(id)} className="h-10 w-full min-w-0" />
           </div>
+          <div
+            role="group"
+            aria-label="Bagian halaman rapat"
+            className="grid grid-cols-3 gap-1 rounded-xl border border-lavender-garis bg-white p-1 shadow-kartu md:hidden"
+          >
+            {TAB_HP.map(([k, label, Ikon]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={tabHp === k}
+                onClick={() => pilihTabHp(k)}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-ket font-semibold transition-colors ${
+                  tabHp === k ? 'bg-ungu text-white' : 'text-ungu-tua hover:bg-lavender hover:text-ungu-gelap'
+                }`}
+              >
+                <Ikon aria-hidden className="size-4" />
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
-      <div className={`grid gap-5 ${segmen.length > 0 ? 'lg:grid-cols-[3fr_2fr]' : ''}`}>
-        {notulen ? (
-          <NotulenPanel
-            rapat={rapat}
-            notulen={notulen}
-            onBerubah={setNotulen}
-            onLompat={lompat}
-            audioRef={audioRef}
-            onSusunUlang={susunUlang}
-          />
-        ) : (
-          <Kartu className="p-4 sm:p-5 lg:self-start">
-            <h2 className="text-subjudul">Notulen</h2>
-            {sedangProses ? (
-              <Memuat teks="Notulen sedang disiapkan..." className="py-10" />
-            ) : (
-              <KeadaanKosong className="py-8">Notulen belum tersedia.</KeadaanKosong>
-            )}
-          </Kartu>
-        )}
+      <div ref={kontenRef} className={`grid scroll-mt-36 gap-5 ${segmen.length > 0 ? 'lg:grid-cols-[3fr_2fr]' : ''}`}>
+        <div className={`min-w-0 ${segmen.length > 0 && tabHp !== 'notulen' ? 'max-md:hidden' : ''}`}>
+          {notulen ? (
+            <NotulenPanel
+              rapat={rapat}
+              notulen={notulen}
+              onBerubah={setNotulen}
+              onLompat={lompat}
+              audioRef={audioRef}
+              onSusunUlang={susunUlang}
+            />
+          ) : (
+            <Kartu className="p-4 sm:p-5">
+              <h2 className="text-subjudul">Notulen</h2>
+              {sedangProses ? (
+                <Memuat teks="Notulen sedang disiapkan..." className="py-10" />
+              ) : (
+                <KeadaanKosong className="py-8">Notulen belum tersedia.</KeadaanKosong>
+              )}
+            </Kartu>
+          )}
+        </div>
 
         {segmen.length > 0 && (
-          <Kartu className="overflow-hidden lg:sticky lg:top-24 lg:self-start">
-            <div className="flex border-b border-lavender-garis bg-latar">
+          // Desktop: menempel tepat di bawah pemutar audio (tinggi bilah ±70 px) setinggi sisa viewport, gulir sendiri.
+          // HP: mengisi layar di bawah bilah audio + tab. Di antara keduanya (768–1023 px): tinggi mengikuti isi.
+          <Kartu
+            data-panel-samping
+            className={`flex min-w-0 flex-col overflow-hidden max-md:h-[calc(100dvh-148px)] lg:sticky lg:top-[84px] lg:h-[calc(100dvh-100px)] lg:self-start ${
+              tabHp === 'notulen' ? 'max-md:hidden' : ''
+            }`}
+          >
+            <div className="flex shrink-0 border-b border-lavender-garis bg-latar max-md:hidden">
               {[
                 ['transkrip', 'Transkrip', ScrollText],
                 ['chat', 'Tanya rapat ini', MessagesSquare],
@@ -289,7 +350,10 @@ export default function DetailRapat() {
               ))}
             </div>
             {tab === 'transkrip' ? (
-              <ul ref={daftarSegmenRef} className="relative max-h-[60vh] divide-y divide-lavender overflow-y-auto lg:max-h-[70vh]">
+              <ul
+                ref={daftarSegmenRef}
+                className="relative min-h-0 flex-1 divide-y divide-lavender overflow-y-auto md:max-h-[60vh] lg:max-h-none"
+              >
                 {segmen.map((s) => {
                   const sorot = aktif === kunciSegmen(s)
                   return (
@@ -319,7 +383,12 @@ export default function DetailRapat() {
                 })}
               </ul>
             ) : rapat.diindeks ? (
-              <ChatPanel rapatId={rapat.id} onSumber={(s) => lompat(s.detik)} />
+              <ChatPanel
+                rapatId={rapat.id}
+                onSumber={(s) => lompat(s.detik)}
+                kelasAkar="min-h-0 max-md:flex-1 lg:flex-1"
+                kelasTinggi="min-h-0 max-md:flex-1 md:h-[60vh] lg:h-auto lg:flex-1"
+              />
             ) : (
               <KeadaanKosong
                 className="py-8"

@@ -51,6 +51,7 @@ Pengaturan penting lain (semuanya opsional, penjelasan lengkap ada di [.env.exam
 | Variabel | Bawaan | Fungsi |
 |---|---|---|
 | `LLM_BATAS_TOKEN_HARIAN` | kosong (tanpa batas) | Menolak permintaan LLM **baru** bila pemakaian hari ini sudah mencapai batas. Contoh: `150000` agar kuota gratis Groq tidak habis di tengah uji |
+| `GROQ_TPD` | `200000` untuk `openai/gpt-oss-120b` | Batas token per hari akun Groq, hanya untuk keterangan di kartu pemakaian (Groq tidak mengirimkannya lewat header). Isi sesuai https://console.groq.com/settings/limits bila berbeda |
 | `GROQ_REASONING_EFFORT` | `low` | **Final: `low`** (juga untuk chatbot). Uji 14 Desember: `medium` memakai 1,7–8,7× token, sering ditolak batas 8.000 token/menit, dan kategorinya tidak lebih stabil |
 | `AUTH_AKTIF` | `false` | `false` = tanpa login, semua halaman langsung terbuka (dev dan uji di laptop). `true` = username + sandi wajib untuk semua data dan audio. Lihat bagian 4 |
 | `STT_PROVIDER` | `local` | `local` = Whisper di mesin ini. `groq` = Groq `whisper-large-v3-turbo` (audio dikirim ke Groq; untuk server tanpa GPU) |
@@ -116,7 +117,7 @@ Waktu proses sistem, waktu koreksi notulis (dari halaman dibuka sampai **Setujui
 
 ### Kuota LLM
 
-- Kartu **Pemakaian LLM hari ini** di halaman daftar rapat menampilkan token dan permintaan hari ini, beserta sisa batas `LLM_BATAS_TOKEN_HARIAN`. Rinciannya tersedia di `GET /api/penggunaan-llm`. Catatannya disimpan di `data/penggunaan_llm.jsonl`. File itu hanya berisi angka, tanpa isi rapat.
+- Kartu **Pemakaian LLM hari ini** di halaman daftar rapat menampilkan token dan permintaan hari ini, terhadap batas aplikasi `LLM_BATAS_TOKEN_HARIAN`, dengan batas Groq per hari sebagai keterangan. Bilah dan lencananya kuning mulai 80% dan merah di 100%. Rinciannya tersedia di `GET /api/penggunaan-llm`. Catatannya disimpan di `data/penggunaan_llm.jsonl`. File itu hanya berisi angka, tanpa isi rapat.
 - Kira-kira pemakaian dengan Groq `openai/gpt-oss-120b` (penalaran `low`): notulen rapat 15 menit ±10.000 token, notulen rapat pendek ±3.000 token, satu pertanyaan chatbot ±1.500–2.500 token.
 - Jika kuota habis atau batas tercapai, notulen berstatus **Gagal** dengan pesan yang jelas. Transkrip tetap tersimpan, jadi klik **Proses ulang** setelah kuota pulih tanpa perlu transkripsi ulang.
 

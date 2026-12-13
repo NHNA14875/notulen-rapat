@@ -78,3 +78,22 @@ def test_endpoint_penggunaan_llm(monkeypatch):
         masuk(c)
         d = c.get("/api/penggunaan-llm").json()
     assert d["total"]["token_total"] == 1000 and d["sisa_token"] == 149000
+    assert "batas_penyedia" in d
+
+
+def test_batas_penyedia_groq(monkeypatch):
+    monkeypatch.setattr(kuota.config, "LLM_PROVIDER", "groq")
+    monkeypatch.setattr(kuota.config, "GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.delenv("GROQ_TPD", raising=False)
+    assert kuota.batas_penyedia() == {"nama": "Groq", "model": "openai/gpt-oss-120b", "token_harian": 200000,
+                                      "dari_env": False}
+    monkeypatch.setenv("GROQ_TPD", "500000")
+    assert kuota.batas_penyedia()["token_harian"] == 500000 and kuota.batas_penyedia()["dari_env"]
+    monkeypatch.setenv("GROQ_TPD", "bukan angka")
+    assert kuota.batas_penyedia() is None
+    monkeypatch.delenv("GROQ_TPD")
+    monkeypatch.setattr(kuota.config, "GROQ_MODEL", "model/lain")  # batas model lain tidak ditebak
+    assert kuota.batas_penyedia() is None
+    monkeypatch.setattr(kuota.config, "LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GROQ_TPD", "500000")
+    assert kuota.batas_penyedia() is None

@@ -73,7 +73,7 @@ function Jawaban({ h, tampilkanJudul, onSumber }) {
  * Chat tanya jawab. rapatId = null → mencari di semua rapat.
  * Waktu dari tombol kirim sampai jawaban tampil diukur di browser dan dilaporkan ke server (RQ2).
  */
-export default function ChatPanel({ rapatId = null, onSumber, kelasTinggi = 'h-[60vh]' }) {
+export default function ChatPanel({ rapatId = null, onSumber, kelasTinggi = 'h-[60vh]', kelasAkar = '' }) {
   const [riwayat, setRiwayat] = useState([])
   const [teks, setTeks] = useState('')
   const [menunggu, setMenunggu] = useState(false)
@@ -135,7 +135,7 @@ export default function ChatPanel({ rapatId = null, onSumber, kelasTinggi = 'h-[
   }
 
   return (
-    <div className="flex flex-col">
+    <div className={`flex flex-col ${kelasAkar}`}>
       <div className={`${kelasTinggi} space-y-5 overflow-x-hidden overflow-y-auto bg-white p-3 sm:p-4`}>
         {riwayat.length === 0 && (
           <KeadaanKosong judul="Belum ada pertanyaan" className="py-6">

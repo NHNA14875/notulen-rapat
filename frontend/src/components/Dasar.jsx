@@ -128,6 +128,7 @@ export function Memuat({ teks = 'Memuat...', className = '' }) {
 const NADA_PESAN = {
   info: { kelas: 'border-ungu/25 bg-lavender text-ungu-gelap', ikon: Info, warnaIkon: 'text-ungu' },
   galat: { kelas: 'border-merah/30 bg-merah-latar text-merah', ikon: TriangleAlert, warnaIkon: 'text-merah' },
+  peringatan: { kelas: 'border-kuning bg-kuning/20 text-ungu-gelap', ikon: TriangleAlert, warnaIkon: 'text-ungu-gelap' },
   sukses: { kelas: 'border-hijau/30 bg-hijau/10 text-ungu-gelap', ikon: CheckCircle2, warnaIkon: 'text-hijau' },
 }
 

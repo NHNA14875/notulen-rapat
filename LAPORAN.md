@@ -17,6 +17,7 @@
 | + | Tambahan: login opsional (`AUTH_AKTIF`, bawaan `false`) | SELESAI |
 | 7 | Alat pengujian | SELESAI (alat dan panduan; data uji dan penilaian menunggu tim) |
 | + | Tambahan: redesain UI (palet PPT, nama tampilan "Notulen Berbukti") | SELESAI (murni tampilan; semua uji lama lulus) |
+| + | Tambahan: perbaikan redesain UI (Masuk, panel menempel, tab HP, kartu pemakaian LLM) | SELESAI (tanpa kuota Groq; semua uji lulus) |
 | 8 | Laporan akhir teknis | BELUM |
 | 9 | Versi HP (PWA, rekam dari HP, APK) | BELUM (dikerjakan setelah uji akhir dan Fase 8) |
 
@@ -27,7 +28,7 @@
    - Saran urutan: hari 1 unggah ±6–7 rekaman; hari 2 sisa rekaman + 30 pertanyaan.
    - Pantau kartu **Pemakaian LLM hari ini** di halaman daftar rapat. `LLM_BATAS_TOKEN_HARIAN=150000` sudah saya tambahkan ke `.env`. Bila batas tercapai, notulen berstatus *Gagal* dengan pesan jelas; transkrip tetap tersimpan, jadi klik **Proses ulang** keesokan harinya tanpa transkripsi ulang.
    - Mulailah di hari yang kuotanya masih penuh. **Jangan mulai pada 14 Desember**: hari itu sudah terpakai ±115 ribu token untuk uji medium vs low.
-   - Batas token per menit (8.000) dan permintaan per hari (1.000) sudah dicek dari header pada 14 Desember dan tidak berubah. Batas **token per hari** tidak dikirim lewat header. Sebelum hari uji pertama, buka https://console.groq.com/settings/limits (perlu login) dan pastikan TPD `openai/gpt-oss-120b` masih ±200 ribu. Lalu jalankan `cd backend; .\.venv\Scripts\python.exe -m tests.manual.cek_batas_groq` (±100 token) untuk melihat batas per menit/hari terbaru.
+   - Batas token per menit (8.000) dan permintaan per hari (1.000) sudah dicek dari header pada 14 Desember dan tidak berubah. Batas **token per hari** tidak dikirim lewat header. Sebelum hari uji pertama, buka https://console.groq.com/settings/limits (perlu login) dan pastikan TPD `openai/gpt-oss-120b` masih ±200 ribu. Bila berbeda, isi `GROQ_TPD=<angka>` di `.env` supaya keterangan "Batas Groq" di kartu pemakaian benar. Lalu jalankan `cd backend; .\.venv\Scripts\python.exe -m tests.manual.cek_batas_groq` (±100 token) untuk melihat batas per menit/hari terbaru.
    - Kirim pertanyaan chatbot dengan jeda ±15 detik agar waktu jawaban (RQ2) tidak ikut menunggu batas token per menit.
 2. `.env` memakai `LLM_PROVIDER=groq`. `GEMINI_API_KEY` dan `GEMINI_MODEL` sudah tidak ada, jadi Gemini baru bisa dipakai lagi setelah keduanya diisi ulang. Untuk uji akhir dengan Groq, tidak perlu tindakan.
 3. **Login sekarang opsional dan bawaannya mati** (`AUTH_AKTIF=false`). Untuk uji di laptop tidak perlu tindakan apa pun. Hanya bila aplikasi akan dibuka dari luar laptop (Cloudflare Tunnel, VPS, Docker): isi `AUTH_AKTIF=true` dan `SECRET_KEY` (minimal 32 karakter, cara membuatnya di `DEPLOY.md` bagian 0.2) di `.env`, lalu buat akun dengan `cd backend; .\.venv\Scripts\python.exe -m app.akun tambah <username>`.
@@ -1127,3 +1128,82 @@ Keputusan:
    - Langkah "seluler" juga tidak dijalankan. Skrip itu terpaku ke port 5173/8000 yang sedang dipakai server dev dengan data asli, dan membuka halaman notulen di sana akan mencatat waktu buka pada rapat latihan.
    - Penggantinya: `tangkap_layar_ui.py` memeriksa lebar 390 px di semua halaman dan klik menit di HP pada salinan dummy.
 6. **Temuan di luar cakupan (tidak diubah):** tanggal bawaan formulir unggah memakai tanggal UTC (`toISOString`). Akibatnya, antara pukul 00.00 dan 07.00 WIB, yang terisi adalah tanggal kemarin; di tangkapan layar tertulis 13/12/2026 padahal sudah 14 Desember. Ini perilaku lama. Saya tidak mengubahnya karena prompt redesain melarang perubahan fungsi. Perbaikannya satu baris (memakai tanggal lokal), bila Hanif setuju.
+
+## Tambahan — Perbaikan redesain UI   Status: SELESAI
+Empat perbaikan atas permintaan Hanif setelah redesain. Satu-satunya tambahan di backend adalah keterangan batas Groq di `/api/penggunaan-llm`. Alur, API lama, dan pencatatan waktu RQ2 tidak berubah. Kuota Groq yang terpakai: **0 token**.
+
+Yang dibuat:
+1. **Halaman Masuk.** Bar kuning tampak kecoklatan karena gelombang di belakang kartu diberi transparansi di atas latar ungu gelap, dan sebagian tertutup kartu.
+   - Gelombang latar dihapus.
+   - Di desktop (≥1024 px), halaman dibagi dua kolom. Kiri berisi logo, kalimat "Notulen rapat dengan bukti di setiap poin.", dan gelombang besar. Kanan berisi kartu masuk.
+   - Di HP, gelombang berada di bawah kartu.
+   - Gelombang tidak lagi memakai opacity, jadi batang kuningnya padat `#FFC24D`.
+2. **Halaman rapat desktop (≥1024 px).** Panel Transkrip/Tanya menempel di bawah pemutar audio dan tingginya setinggi layar (`100dvh − 100px`). Transkrip punya gulir sendiri, dan formulir Tanya selalu terlihat di bawah panel.
+   - Lebar 768–1023 px tetap memakai susunan bertumpuk seperti sebelumnya (transkrip maksimal 60% tinggi layar), karena dua kolom terlalu sempit di lebar itu.
+3. **Halaman rapat HP (<768 px).** Tab **Notulen | Transkrip | Tanya** ada di bilah yang menempel, tepat di bawah pemutar audio.
+   - Notulen adalah tab bawaan.
+   - Tab Transkrip dan Tanya mengisi layar di bawah bilah itu (`100dvh − 148px`) dengan gulir sendiri.
+   - Tab rangkap "Transkrip / Tanya rapat ini" di dalam panel disembunyikan di HP.
+4. **Kartu Pemakaian LLM.**
+   - Angka utama: "X dari 150.000 token (batas aplikasi)", dengan batas dari `LLM_BATAS_TOKEN_HARIAN`. Di bawahnya: jumlah permintaan dan sisa token.
+   - Keterangan: "Batas Groq: 200.000 token/hari untuk seluruh akun; N% terpakai oleh aplikasi ini."
+   - Peringatan:
+
+     | Pemakaian | Bilah | Lencana | Kotak pesan |
+     |---|---|---|---|
+     | ≥ 80% | kuning | "Mendekati batas" + ikon segitiga | "Sisa X token hari ini…" (kira-kira ±10 ribu token per rapat 15 menit) |
+     | ≥ 100% | merah | "Batas tercapai" | Notulen dan chatbot baru ditolak sampai besok |
+
+     Persentase yang dipakai adalah yang tertinggi dari dua batas (aplikasi atau Groq). Status tidak hanya ditandai warna, tetapi juga teks lencana dan ikon.
+   - Backend: `GET /api/penggunaan-llm` mendapat kolom baru `batas_penyedia` (`{nama, model, token_harian, dari_env}`, atau `null` bila bukan Groq atau batasnya tidak diketahui). Kolom lama tidak berubah. Variabel opsional baru `GROQ_TPD` ada di `.env.example`.
+   - Fungsi baru: `kuota.batas_penyedia()`, dengan test `test_batas_penyedia_groq`.
+
+Cara mencoba:
+- Jalankan aplikasi seperti biasa (`.\run_dev.ps1`). **`.env` tidak perlu diubah.**
+- Daftar rapat: lihat kartu Pemakaian LLM.
+- Halaman rapat di desktop: gulir ke bawah. Panel kanan tetap di tempat dan transkrip bisa digulir sendiri.
+- HP atau DevTools 390 px: pakai tab di bawah pemutar audio.
+- Ambil ulang semua foto: `cd backend; .\.venv\Scripts\python.exe -m tests.manual.tangkap_layar_ui` → `data/screenshot-ui/`. Foto kartu baru ada di `01b_pemakaian_mendekati_batas`, `01c_pemakaian_melewati_batas`, `06b`/`06c` (panel menempel), dan `hp_06d`/`hp_06e` (tab HP). Semua memakai salinan rapat dummy dan angka pemakaian tiruan berlabel "groq (angka tiruan)".
+
+Hasil uji (semua tanpa kuota Groq):
+
+| Uji | Hasil |
+|---|---|
+| `pytest` backend | **181 passed** (180 + 1 test baru) |
+| `npm run lint` / `npm run build` | lulus; hanya peringatan lama `set-state-in-effect` di DetailRapat.jsx |
+| `tangkap_layar_ui` (1366 dan 390 px) | **78/78 cek lulus**; semua foto yang berubah diperiksa satu per satu |
+| `uji_e2e_login` (halaman Masuk berubah) | **32/32** |
+| `uji_ui_notulen` (salinan dummy) | **12/12** |
+| `uji_ui_chat --tiruan` (salinan dummy) | **8/8** |
+
+Pengukuran di `tangkap_layar_ui`:
+- **Masuk** (desktop dan HP): satu gelombang, tidak bertumpuk dengan kartu, opacity gabungan 1, dan keempat batang kuning `rgb(255, 194, 77)`.
+- **Desktop 1366×900 dan 1366×768**:
+  - panel 6 px di bawah bilah audio dan 16 px dari dasar layar;
+  - transkrip bergulir sendiri, dan menggulirnya tidak menggulir halaman;
+  - formulir Tanya terlihat utuh.
+- **HP 390×844**:
+  - tab Notulen aktif di awal dan panel tersembunyi;
+  - di tab Transkrip, notulen tersembunyi dan panel 20 px di bawah bilah;
+  - transkrip bergulir sendiri;
+  - klik menit di notulen lalu buka tab Transkrip → segmen yang disorot terlihat;
+  - formulir Tanya terlihat.
+- **Kartu pemakaian**: tiga tingkat (aman, mendekati, melewati) di kedua lebar, tanpa geser horizontal.
+
+Keputusan:
+- **Tab HP disembunyikan lewat CSS, tidak dilepas dari halaman.** Isi editor yang belum disimpan, riwayat chat, dan stopwatch koreksi notulis (`useWaktuKoreksi`, RQ2) tetap utuh saat berpindah tab.
+- **Klik menit di HP tidak memindahkan tab.** Audio langsung diputar dari menit itu, sementara notulis tetap di tempatnya mengoreksi. Saat tab Transkrip dibuka, transkrip langsung menggulir ke segmen yang diputar.
+- **Batas Groq dibaca dari `GROQ_TPD`.** Groq tidak mengirim batas token harian lewat header (lihat bagian uji reasoning).
+  - Bawaannya 200.000, hanya untuk `openai/gpt-oss-120b`, sesuai dokumentasi Groq. Angka ini **belum diverifikasi untuk akun gratis ini** (BUTUH TINDAKAN HANIF nomor 1).
+  - Untuk model lain, baris batas Groq tidak ditampilkan, supaya tidak menampilkan angka tebakan.
+- **Ambang peringatan 80% dan 100%** sama dengan warna bilah di redesain. Pada 80% batas 150.000, sisa 30.000 token cukup untuk ±3 rapat 15 menit, jadi peringatan muncul sebelum rapat gagal di tengah jalan.
+- **Tinggi panel memakai `dvh`**, bukan `vh`, supaya di HP tidak terpotong bilah alamat browser.
+
+### Masalah
+1. Satu kali gagal 77/78 di `tangkap_layar_ui` (adegan `hp rapat_disetujui`)
+   - Gejala: `TimeoutError: Locator.click: Timeout 30000ms exceeded.`
+   - Penyebab (pasti; ada di skrip, bukan di UI): di HP, notulen sudah disetujui oleh adegan desktop sebelumnya. Skrip menghitung tombol "Edit lagi" sebelum notulen selesai dimuat, sehingga hasilnya 0, lalu menunggu tombol "Setujui" yang tidak akan muncul.
+   - Dua run berikutnya lulus 78/78 tanpa perubahan.
+   - Solusi: skrip menunggu tombol "Setujui" atau "Edit lagi" terlihat dulu. Run setelah perbaikan: 78/78.
+2. Langkah "seluler" di `tests/manual/uji_e2e_browser.py` sudah disesuaikan (klik tab Transkrip sebelum memeriksa sorotan), tetapi **tidak dijalankan**, dengan alasan yang sama seperti di bagian redesain: skrip itu memakai port 5173/8000 yang sedang dipakai server dev dengan data asli. Penggantinya adalah adegan `tab_hp` dan `rapat_menit` di `tangkap_layar_ui.py` pada salinan dummy.
+3. Masih terbuka dari redesain (tidak diubah): tanggal bawaan formulir unggah memakai tanggal UTC (lihat Masalah 6 di bagian redesain). Di foto `01_daftar` masih tertulis 13/12/2026.
