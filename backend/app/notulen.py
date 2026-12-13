@@ -10,9 +10,11 @@ from rapidfuzz import fuzz
 
 from . import config
 from .bukti import BAGIAN_BERBUKTI, normalisasi, ringkasan_status, verifikasi_notulen
-from .llm import LLMProvider, get_provider
+from .llm import LLMError, LLMProvider, get_provider
 
 log = logging.getLogger(__name__)
+# Batas bawah pemecahan ulang otomatis (karakter per bagian)
+MAKS_KARAKTER_MINIMUM = 2000
 
 
 # ---------- Skema structured output ----------
@@ -139,6 +141,7 @@ def susun_notulen(segmen: list, judul: str = "", tanggal: str = "",
     """Transkrip → notulen terverifikasi (dict siap disimpan sebagai JSON)."""
     mulai = time.perf_counter()
     maks = maks_karakter or config.NOTULEN_MAKS_KARAKTER
+    penggunaan: dict = {}
     if not segmen:
         data = {"ringkasan": "Transkrip kosong: tidak ada ucapan yang terdeteksi di rekaman.",
                 "keputusan": [], "tugas": [], "poin_penting": []}
@@ -146,14 +149,27 @@ def susun_notulen(segmen: list, judul: str = "", tanggal: str = "",
     else:
         provider = provider or get_provider()
         nama_model = provider.nama
-        bagian = pecah_transkrip(segmen, maks, config.NOTULEN_OVERLAP_DETIK)
+        awal = provider.penggunaan.ke_dict()
+        if provider.maks_karakter_transkrip:  # mis. batas token per menit Groq
+            maks = min(maks, provider.maks_karakter_transkrip)
+        while True:
+            bagian = pecah_transkrip(segmen, maks, config.NOTULEN_OVERLAP_DETIK)
+            try:
+                hasil = []
+                for i, b in enumerate(bagian):
+                    prompt = buat_prompt(b, judul, tanggal, i + 1, len(bagian))
+                    hasil.append(provider.generate_json(SYSTEM_NOTULEN, prompt, NotulenLLM))
+                    progres((i + 1) / (len(bagian) + 1))
+                break
+            except LLMError as e:
+                # Permintaan terlalu besar / jawaban terpotong: pecah transkrip jadi bagian yang lebih kecil
+                if not e.perlu_dipecah or maks <= MAKS_KARAKTER_MINIMUM:
+                    raise
+                maks = max(maks // 2, MAKS_KARAKTER_MINIMUM)
+                log.warning("%s Transkrip dipecah ulang: maksimal %d karakter per bagian.", e, maks)
         jumlah_bagian = len(bagian)
-        hasil = []
-        for i, b in enumerate(bagian):
-            prompt = buat_prompt(b, judul, tanggal, i + 1, len(bagian))
-            hasil.append(provider.generate_json(SYSTEM_NOTULEN, prompt, NotulenLLM))
-            progres((i + 1) / (len(bagian) + 1))
         data = gabungkan(hasil, provider)
+        penggunaan = provider.penggunaan.selisih(awal)
 
     for nama in BAGIAN_BERBUKTI:
         for p in data[nama]:
@@ -163,6 +179,9 @@ def susun_notulen(segmen: list, judul: str = "", tanggal: str = "",
     data["meta"] = {
         "model": nama_model,
         "jumlah_bagian": jumlah_bagian,
+        "maks_karakter_bagian": maks,
+        # Jumlah permintaan dan token LLM untuk notulen ini (termasuk percobaan ulang)
+        "penggunaan_llm": penggunaan,
         "ambang_bukti": config.AMBANG_BUKTI,
         "jendela_bukti_detik": config.JENDELA_BUKTI_DETIK,
         "jumlah_status": ringkasan_status(data),

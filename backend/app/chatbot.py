@@ -1,12 +1,10 @@
 """Chatbot tanya jawab rapat: cari potongan relevan → LLM → sumber diverifikasi di kode."""
-import os
 import time
 from typing import Optional
 
-from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
-from . import config, indeks
+from . import indeks
 from .bukti import TERBUKTI, verifikasi_kutipan
 from .ekspor import format_menit
 from .llm import get_provider
@@ -46,11 +44,6 @@ def buat_prompt(pertanyaan: str, potongan: list[dict], info_rapat: dict) -> str:
     return "POTONGAN TRANSKRIP:\n\n" + "\n\n".join(bagian) + f"\n\nPERTANYAAN: {pertanyaan}"
 
 
-def _thinking_chat() -> str:
-    load_dotenv(config.ROOT_DIR / ".env", override=True)
-    return os.getenv("GEMINI_THINKING_LEVEL_CHAT", "").strip()
-
-
 def jawab(pertanyaan: str, rapat_id: Optional[int], info_rapat: dict, ambil_segmen,
           provider=None, k: int = 6) -> dict:
     """
@@ -62,9 +55,10 @@ def jawab(pertanyaan: str, rapat_id: Optional[int], info_rapat: dict, ambil_segm
     if not potongan:
         return {"ditemukan": False, "jawaban": TIDAK_DITEMUKAN, "sumber": [], "tanpa_sumber": False,
                 "jawaban_dengan_sumber": TIDAK_DITEMUKAN, "jumlah_potongan": 0, "model": "-",
-                "waktu_server_detik": round(time.perf_counter() - mulai, 2)}
+                "penggunaan_llm": {}, "waktu_server_detik": round(time.perf_counter() - mulai, 2)}
 
-    provider = provider or get_provider(thinking_level=_thinking_chat() or None)
+    provider = provider or get_provider(tujuan="chat")
+    awal = provider.penggunaan.ke_dict()
     hasil = provider.generate_json(SYSTEM_CHAT, buat_prompt(pertanyaan, potongan, info_rapat), JawabanLLM)
 
     sumber, cache_segmen = [], {}
@@ -92,5 +86,6 @@ def jawab(pertanyaan: str, rapat_id: Optional[int], info_rapat: dict, ambil_segm
         "jawaban_dengan_sumber": f"{teks} (Sumber: {rujukan})" if hasil.ditemukan and rujukan else teks,
         "jumlah_potongan": len(potongan),
         "model": provider.nama,
+        "penggunaan_llm": provider.penggunaan.selisih(awal),
         "waktu_server_detik": round(time.perf_counter() - mulai, 2),
     }

@@ -36,9 +36,11 @@ def health():
     return {
         "status": "ok",
         "llm_provider": config.LLM_PROVIDER,
-        "llm_siap": bool(config.GEMINI_API_KEY and config.GEMINI_MODEL)
-        if config.LLM_PROVIDER == "gemini"
-        else bool(config.OLLAMA_MODEL),
+        "llm_siap": {
+            "gemini": bool(config.GEMINI_API_KEY and config.GEMINI_MODEL),
+            "groq": bool(config.GROQ_API_KEY and config.GROQ_MODEL),
+            "ollama": bool(config.OLLAMA_MODEL),
+        }.get(config.LLM_PROVIDER, False),
         "whisper_model": config.WHISPER_MODEL,
         "whisper_device": config.WHISPER_DEVICE,
     }

@@ -10,6 +10,7 @@
 | 3 | Notulen berbukti | SELESAI |
 | 4 | Halaman notulen dan koreksi | SELESAI |
 | 5 | Chatbot tanya jawab | SELESAI (uji UI dengan LLM sungguhan menunggu kuota Gemini pulih) |
+| + | Tambahan: LLM lewat Groq (`LLM_PROVIDER=groq`) | SELESAI |
 | 6 | Integrasi dan perapian | BELUM |
 | 6b | Fleksibel untuk di-deploy | PERSIAPAN (struktur disiapkan sejak Fase 4) |
 | 7 | Alat pengujian | BELUM |
@@ -17,16 +18,14 @@
 
 ## BUTUH TINDAKAN HANIF
 
-1. ~~Isi `.env` (GEMINI_API_KEY, GEMINI_MODEL)~~: **sudah diisi** (model `gemini-3.8-flash`).
-2. (Untuk Fase 6, opsional tetapi sangat disarankan) Taruh 1–3 **rekaman latihan** rapat asli (bukan rekaman uji) di `data/latihan/`. Rekaman ini dipakai untuk memperbaiki prompt dan memilih `GEMINI_THINKING_LEVEL`. Rekaman di `data/uji/` tidak akan pernah dipakai untuk itu.
-3. **Kuota Gemini gratis hanya 20 permintaan/hari** untuk `gemini-3.8-flash` (dari pesan error Google: `GenerateRequestsPerDayPerProjectPerModel-FreeTier`, nilai 20). Kuota hari ini (13 Desember 2026) habis oleh uji teknis saya. Satu notulen = 1 permintaan (rapat ≤ ±2 jam), satu pertanyaan chatbot = 1 permintaan. Uji akhir Fase 7 butuh ±42 permintaan (12 notulen + 30 pertanyaan), belum termasuk percobaan ulang. Mohon pilih salah satu:
-   a. aktifkan billing (tier berbayar) di Google AI Studio; atau
-   b. ganti `GEMINI_MODEL` ke model yang kuota gratisnya lebih besar (cek di https://ai.dev/rate-limit); atau
-   c. jalankan uji akhir selama ≥ 3 hari (≤ 20 permintaan/hari); atau
-   d. pakai `LLM_PROVIDER=ollama` (lokal). CLI Ollama **sudah terpasang** di laptop ini (servernya belum berjalan); masih perlu mengunduh model (beberapa GB) dan kualitasnya perlu diuji ulang.
-   Bila keputusan Anda mengubah model atau provider, hasil uji harus dicatat dengan model yang benar-benar dipakai.
+1. `.env` saat ini memakai **`LLM_PROVIDER=groq`** (`GROQ_MODEL=openai/gpt-oss-120b`). **`GEMINI_API_KEY` dan `GEMINI_MODEL` sudah tidak ada di `.env`**, jadi `LLM_PROVIDER=gemini` baru bisa dipakai lagi setelah keduanya diisi ulang. Bila memang ingin beralih ke Groq, tidak ada tindakan lain.
+2. (Untuk Fase 6, opsional tetapi sangat disarankan) Taruh 1–3 **rekaman latihan** rapat asli (bukan rekaman uji) di `data/latihan/`. Rekaman ini dipakai untuk memperbaiki prompt dan memilih tingkat thinking/reasoning (`GEMINI_THINKING_LEVEL` / `GROQ_REASONING_EFFORT`). Rekaman di `data/uji/` tidak akan pernah dipakai untuk itu.
+3. **Pilih satu provider + model untuk uji akhir Fase 7** (seluruh hasil B harus memakai model yang sama dan dicatat apa adanya). Uji akhir butuh ±42 panggilan "logis" (12 notulen + 30 pertanyaan) ditambah percobaan ulang.
+   - **Gemini** (`gemini-3.8-flash`): kuota gratis **20 permintaan/hari** → perlu billing, model lain, atau uji ≥ 3 hari.
+   - **Groq** (`openai/gpt-oss-120b`, sudah diuji, lihat bagian "Tambahan: LLM lewat Groq"): 1.000 permintaan/hari tidak membatasi. Yang membatasi adalah **200.000 token/hari**. Perkiraan kasar uji akhir dengan `GROQ_REASONING_EFFORT=low` ±165–270 ribu token, jadi **rencanakan uji akhir dalam 2 hari** atau naikkan tier di https://console.groq.com/settings/billing. Batas 8.000 token/menit membuat notulen rapat 30 menit butuh ±3–4 menit.
+   - **Ollama** (lokal): CLI sudah terpasang, server belum berjalan, model belum diunduh, kualitas belum diuji.
 4. (Untuk Fase 6b) **Docker belum terpasang.** Agar Dockerfile/docker-compose bisa diuji di laptop ini, pasang Docker Desktop (butuh hak admin + restart): `winget install -e --id Docker.DockerDesktop`. WSL2 sudah tersedia. Tanpa Docker, file Docker tetap saya buat, tetapi hanya bisa diperiksa tanpa dijalankan.
-5. (Untuk Fase 6b, opsional) Bila ingin STT cloud lewat Groq, buat API key di https://console.groq.com/keys dan isi `GROQ_API_KEY=` di `.env`. STT lewat Gemini memakai kuota Gemini yang sama (lihat no. 3).
+5. ~~(Untuk Fase 6b) API key Groq~~: **sudah diisi** dan dipakai untuk LLM. Key yang sama nanti dipakai untuk STT Groq (`whisper-large-v3-turbo`, Fase 6b). Tidak perlu tindakan.
 
 ---
 
@@ -360,3 +359,110 @@ Keputusan:
 - Penyebab (pasti): `time.sleep` di handler tiruan Playwright mode sinkron memblokir thread yang sama dengan pemeriksaan, sehingga jawaban sudah tampil sebelum indikator sempat dicek. Ini masalah skrip uji, bukan aplikasi.
 - Sudah dicoba: 1) jeda 1,5 detik di handler → tidak stabil (1 dari 3 lulus); 2) tanpa jeda + indikator hanya diperiksa di mode LLM sungguhan → stabil 3/3.
 - Solusi yang dipakai: nomor 2.
+
+## Tambahan — LLM lewat Groq (`LLM_PROVIDER=groq`)   Status: SELESAI
+Yang dibuat:
+- `backend/app/llm.py` → **`GroqProvider`**, dipilih dengan `LLM_PROVIDER=groq`. Model dibaca dari `GROQ_MODEL` dan key dari `GROQ_API_KEY`.
+  - Memanggil API Groq yang kompatibel OpenAI (`/openai/v1/chat/completions`) langsung dengan `httpx`.
+  - **Structured output**: `response_format = json_schema` dengan `strict: true` (constrained decoding). Fungsi `skema_ketat()` mengubah skema Pydantic ke syarat mode strict: setiap objek `additionalProperties: false`, semua properti `required`, dan kata kunci `title` dibuang supaya hemat token. Hasilnya tetap divalidasi Pydantic.
+  - **Penanganan batas** (dibaca dari pesan 429 Groq dan header `retry-after` / `x-ratelimit-*`):
+
+| Kondisi | Perilaku |
+|---|---|
+| Batas **per menit** (RPM/TPM) | Diulang otomatis setelah jeda yang diminta server (+1 detik). Pesan: "Batas token Groq per menit tercapai (8.000 token/menit)…" |
+| Kuota **permintaan per hari** (RPD) | **Tidak diulang**. Pesan menyebut batas/hari, kapan bisa dicoba lagi, dan pilihan (tunggu, ganti model, naik tier, provider lain) |
+| Kuota **token per hari** (TPD) | **Tidak diulang**. Pesan menyebut token terpakai dari batas/hari, kebutuhan permintaan itu, dan kapan bisa dicoba lagi |
+| 429 tanpa jenis yang dikenali | Dianggap kuota harian bila `x-ratelimit-remaining-requests = 0` atau server meminta tunggu > 120 detik; selain itu diulang |
+| 413 "Request too large" (satu permintaan > batas token/menit) atau jawaban terpotong (`finish_reason=length`) | Tidak diulang dengan permintaan yang sama. Notulen **dipecah ulang otomatis** (batas per bagian dibagi dua, minimal 2.000 karakter) |
+| 401 / 404 / model dihentikan / 400 lain | Langsung berhenti dengan pesan jelas (periksa `GROQ_API_KEY` / `GROQ_MODEL`) |
+| 400 JSON tidak sesuai skema, 422, 498, 5xx, koneksi putus | Diulang otomatis |
+
+  - **Batas panjang transkrip per permintaan** dihitung dari batas token per menit: `(GROQ_TPM − 4.000) × 3 karakter` = **12.000 karakter** untuk 8.000 TPM. Transkrip yang lebih panjang dipecah per bagian lalu digabung (mekanisme Fase 3). Bisa ditimpa dengan `GROQ_MAKS_KARAKTER_TRANSKRIP`.
+  - Pengaturan lain: `GROQ_REASONING_EFFORT` (bawaan **low**), `GROQ_REASONING_EFFORT_CHAT`, `GROQ_MAX_COMPLETION_TOKENS` (8192), `GROQ_TPM` (8000), `GROQ_STRICT` (true). Semua dijelaskan di `.env.example`. ID organisasi Groq disensor dari log/pesan, dan API key tidak pernah dicetak.
+- **Pencatatan pemakaian untuk semua provider** (Gemini, Groq, Ollama): `provider.penggunaan` menghitung permintaan (termasuk yang gagal lalu diulang), token masuk, token keluaran, dan token penalaran. Disimpan di `meta.penggunaan_llm` setiap notulen dan dikembalikan di hasil `chatbot.jawab()`. Berguna untuk Fase 7 (biaya per rapat/pertanyaan).
+- `get_provider(tujuan="chat")` menggantikan parameter `thinking_level`. Chatbot memakai `*_CHAT` (`GEMINI_THINKING_LEVEL_CHAT` / `GROQ_REASONING_EFFORT_CHAT`) bila diisi.
+- `/api/health` mengenali Groq (`llm_siap`). README dan `.env.example` diperbarui.
+- Test: `backend/tests/test_llm_groq.py` (**40 test**, semuanya memakai **respons HTTP tiruan** lewat `httpx.MockTransport`, tanpa kuota): isi permintaan + skema strict, pencatatan token dan header, retry TPM dengan jeda server, RPD/TPD tidak diulang, 413 → dipecah, terpotong → dipecah, pemecahan ulang notulen, terjemahan error, parsing durasi Groq, pemilihan provider dari `.env`, pencatatan token Gemini.
+- Skrip uji nyata `backend/tests/manual/uji_llm_nyata.py`: notulen + 7 pertanyaan dummy dengan provider dari `.env`. Hasil disimpan sebagai JSON di `data/uji_llm/`, **tidak** ke database (draf notulen Gemini di database tidak berubah). Skrip menolak rekaman dari `data/uji/`.
+
+Cara mencoba:
+```powershell
+cd backend; .\.venv\Scripts\python.exe -m pytest -q          # tanpa kuota
+# Di .env: LLM_PROVIDER=groq, GROQ_API_KEY=..., GROQ_MODEL=openai/gpt-oss-120b
+.\.venv\Scripts\python.exe -m tests.manual.uji_llm_nyata --rapat 1 --label groq-low          # memakai kuota (±12 ribu token)
+.\.venv\Scripts\python.exe -m tests.manual.uji_llm_nyata --rapat 1 --reasoning medium --label groq-medium
+# Aplikasi biasa: run_dev.ps1 → unggah rekaman / tanya rapat seperti sebelumnya
+```
+
+Hasil uji:
+- `pytest`: **96 passed** (56 lama + 40 baru).
+- **Cek dokumentasi Groq (13 Desember 2026)**: `openai/gpt-oss-120b` berstatus produksi (konteks 131.072 token, keluaran maks 65.536) dan mendukung structured output strict. Llama 3.x, Llama 4, Kimi K2, dan Qwen3-32B sudah dihentikan Groq pada 2026. Model teks yang tersedia di akun ini (`GET /models`): `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `openai/gpt-oss-safeguard-20b`, `qwen/qwen3.8-27b`, `allam-2-7b`.
+- **Batas akun ini (dari header respons asli, bukan hanya dokumentasi)**: `x-ratelimit-limit-requests: 1000` (permintaan/hari), `x-ratelimit-limit-tokens: 8000` (token/menit). Dokumentasi menyebut 30 permintaan/menit dan 200.000 token/hari untuk model ini. Halaman dokumentasi tidak tegas menyatakan tabelnya untuk Free atau Developer, tetapi dua angka yang bisa dicek dari header cocok. Header `x-ratelimit-reset-requests` = 1m26,4s = 86.400 detik / 1.000, jadi kuota harian **pulih bertahap** (±1 permintaan per 86 detik), bukan sekaligus tengah malam.
+- **Uji error sungguhan** (tidak memakai token): nama model salah → "Model 'openai/gpt-oss-999b' tidak ditemukan di Groq (404)…" dalam 0,18 detik, 1 permintaan, tanpa retry. Key salah → "GROQ_API_KEY ditolak (401)…" dalam 0,16 detik, tanpa retry.
+- **Uji 429 per menit sungguhan**: pertanyaan chatbot beruntun memicu 429 TPM 4 kali. Pesan asli Groq: `Rate limit reached for model openai/gpt-oss-120b … on tokens per minute (TPM): Limit 8000, Used 5262, Requested 3913. Please try again in 8.8125s.` Formatnya sama dengan yang diasumsikan unit test. Keempatnya diulang otomatis setelah 10–19 detik dan **berhasil pada percobaan ke-2**. Kuota harian tidak bisa diuji sungguhan tanpa menghabiskan kuota, jadi hanya diuji dengan respons tiruan berformat sama.
+
+**Perbandingan dengan Gemini pada rapat dummy #1** (129 detik, transkrip 1.561 karakter, suara TTS; uji teknis, **bukan data penelitian**). Hasil Gemini diambil dari uji Fase 3 dan 5 (12–13 Desember) karena `GEMINI_API_KEY` sudah tidak ada di `.env`. Notulen Gemini adalah draf asli yang tersimpan di database.
+
+Notulen:
+
+| | Gemini `gemini-3.8-flash` (thinking bawaan) | Groq `gpt-oss-120b` (reasoning bawaan = medium) | Groq `gpt-oss-120b` (reasoning **low**) |
+|---|---|---|---|
+| Jumlah poin (keputusan/tugas/poin penting) | 3 / 2 / 3 | 4 / 3 / 3 | 3 / 2 / 4 |
+| Terbukti (verifikasi kutipan di kode) | 8/8 | 10/10 | 9/9 |
+| Seminar Sabtu 27 Februari, Aula Utama (keputusan) | ✓ | ✓ | ✓ |
+| Anggaran maks Rp6,5 juta (keputusan) | ✓ | ✓ | ✓ |
+| Google Form untuk pendaftaran (keputusan) | ✓ | **✗ tidak tercatat** | ✓ |
+| Jenny – surat undangan – Jumat (tugas) | ✓ | ✓ | ✓ |
+| Revisi anggaran – Rabu depan (tugas, penanggung jawab "tidak disebut") | ✓ | ✓ | ✓ |
+| Budi memegang publikasi | poin penting | tugas | poin penting |
+| Publikasi Instagram mulai minggu depan | dalam poin Budi | keputusan | poin penting |
+| Rapat berikutnya Senin jam 3 sore | poin penting | keputusan | poin penting |
+| Informasi di luar transkrip | tidak ada | tidak ada | tidak ada |
+| Waktu proses | 153,7 s (8,8 s dengan thinking LOW) | **6,1 s** | **2,8 s** |
+| Permintaan / token | 1 / tidak tercatat (pencatatan token baru ditambahkan sekarang) | 1 / 4.248 (1.594 masuk, 2.654 keluar, 1.951 di antaranya penalaran) | 1 / **2.600** (1.546 masuk, 1.054 keluar, 309 penalaran) |
+
+Chatbot (7 pertanyaan teknis yang sama dengan Fase 5):
+
+| Pertanyaan | Gemini LOW | Gemini bawaan | Groq bawaan | Groq low |
+|---|---|---|---|---|
+| Kapan dan di mana seminar diadakan? | benar (53,4 s) | benar (25,9 s) | benar (20,7 s*) | benar (12,8 s*) |
+| Siapa yang mengirim surat undangan … dan tenggatnya? | benar (42,6 s) | benar (16,9 s) | benar (1,5 s) | benar (0,8 s) |
+| Berapa anggaran maksimal yang disepakati? | benar (30,4 s) | benar (31,7 s) | benar (2,8 s) | benar (0,8 s) |
+| Aplikasi apa untuk formulir pendaftaran? | benar (34,0 s) | benar (51,9 s) | benar (1,2 s) | benar (10,4 s†) |
+| Siapa yang memegang publikasi Instagram? | benar (23,7 s) | benar (40,6 s) | benar (10,9 s†) | benar (0,8 s) |
+| Berapa harga tiket masuk? (tidak ada di rekaman) | "Tidak ditemukan" (22,6 s) | gagal: kuota harian | "Tidak ditemukan" (11,2 s†) | "Tidak ditemukan" (19,8 s†) |
+| When is the next meeting? | benar (27,4 s) | gagal: kuota harian | benar (0,8 s) | benar (0,8 s) |
+| Token 7 pertanyaan | tidak tercatat | tidak tercatat | 10.712 (9 permintaan) | 9.525 (9 permintaan) |
+
+\* termasuk memuat model embedding e5 (skrip berjalan sebagai proses baru; di server model ini dipanaskan saat start). † termasuk menunggu batas token per menit (429 → diulang otomatis). Tanpa dua hal itu, jawaban Groq tampil dalam **0,8–2,8 detik**. Semua sumber yang dikutip Groq berstatus **terbukti** (skor 100) dan tidak ada jawaban "tanpa sumber". Token per pertanyaan ±1.260–1.650 (rapat dummy hanya punya 3 potongan; rapat panjang atau "semua rapat" akan mengirim hingga 6 potongan, jadi tokennya lebih besar).
+
+- **Uji pemecahan transkrip** (batas dipaksa 600 karakter → 3 bagian + 1 ringkasan gabungan, reasoning low): 15/15 terbukti, 13,9 detik, 5 permintaan (1 kena 429 TPM lalu diulang), 6.571 token. **Kelemahan**: tugas Jenny tercatat 3 kali dengan kalimat berbeda ("menindaklanjuti lewat email", "mengirim surat sebelum Jumat", "Jenny bertanggung jawab…") karena ucapan Inggris Jenny dan penegasan pemimpin rapat jatuh di bagian yang berbeda. Penghapus duplikat (kemiripan isi ≥ 90) tidak menangkap parafrase. Pada uji Gemini Fase 3 (batas 900 karakter) masalah ini tidak muncul.
+- **Uji batas otomatis 12.000 karakter** pada transkrip **sintetis** (transkrip dummy diulang 8×, 12.652 karakter → 2 bagian): bagian pertama 12.177 karakter lolos tanpa 413. Groq memperkirakan "Requested 5.547" token (< 8.000), dan pemakaian nyatanya 4.628 token prompt. Total 47,8 detik, termasuk 2 kali menunggu batas per menit (12 dan 29 detik). 15/15 terbukti.
+- **Kalibrasi**: transkrip ±**3,4 karakter per token**. Prompt sistem + skema notulen ±1.050 token. Keluaran notulen per bagian ±1.000–2.700 token (low–medium). Konstanta di kode (3,0 karakter/token, cadangan 4.000 token) sengaja di bawah angka ukur supaya aman.
+- **Total pemakaian kuota Groq untuk seluruh uji ini**: 34 permintaan (25 berhasil, 7 ditolak 429 per menit lalu diulang, 2 uji error 404/401) dan **±42.900 token** (±21% dari 200.000 token/hari). Sisa menurut header terakhir: 977 permintaan/hari.
+
+Keputusan:
+- **`httpx` langsung, bukan SDK `groq`**: API Groq kompatibel OpenAI dan stabil. Header batas (`x-ratelimit-*`, `retry-after`) langsung terbaca. Unit test bisa memakai `httpx.MockTransport` tanpa kuota. Tidak ada dependensi baru (`httpx` sudah dipakai untuk Ollama), jadi image Docker tetap kecil.
+- **Strict JSON schema** dipakai karena `gpt-oss-120b` mendukung constrained decoding, sehingga jawaban yang rusak/tidak sesuai skema seharusnya tidak terjadi. `GROQ_STRICT=false` disediakan untuk model yang hanya mendukung best-effort.
+- **Kuota harian tidak pernah di-retry** (RPD/TPD), sesuai permintaan. Alasannya, permintaan ulang tidak akan berhasil dan hanya memperlambat pesan error. Pesannya memakai waktu "coba lagi" dari server, karena kuota Groq pulih bertahap.
+- **Batas per bagian dihitung dari TPM, bukan dari panjang konteks model (131K)**. Akun gratis hanya 8.000 token/menit, dan satu permintaan yang perkiraannya melebihi itu langsung ditolak 413. Bila perkiraan tetap meleset (bahasa lain, tokenisasi berbeda), notulen dipecah ulang otomatis.
+- **`GROQ_REASONING_EFFORT` bawaan = `low`**. Pada rapat dummy, low memakai 39% token lebih sedikit untuk notulen (2.600 vs 4.248) dan 11% untuk chatbot, 2× lebih cepat, dengan hasil yang tidak lebih buruk. Run bawaan justru melewatkan keputusan Google Form, tetapi itu hanya 1 run per pengaturan, jadi belum bisa disimpulkan. Kuota token harian adalah batas utama Groq untuk uji akhir. Keputusan ini **akan diuji ulang dengan rekaman latihan di Fase 6** (`medium` tinggal diisi di `.env`).
+- `include_reasoning` tidak dikirim: untuk gpt-oss, penalaran ada di field `reasoning` terpisah, jadi `content` tetap JSON bersih. Token penalaran tetap dihitung Groq sebagai token keluaran (terlihat di `usage.completion_tokens_details.reasoning_tokens`).
+
+### Masalah
+- Gejala: `429 … on tokens per minute (TPM): Limit 8000, Used 5262, Requested 3913. Please try again in 8.8125s` saat pertanyaan chatbot dikirim beruntun.
+- Penyebab (pasti): batas akun 8.000 token/menit. Satu pertanyaan memakai ±1.400 token, tetapi Groq memeriksa batas dengan **perkiraan** yang lebih besar (±3.900 untuk pertanyaan chatbot), jadi 4–5 pertanyaan per menit sudah menyentuh batas.
+- Sudah dicoba: 1) retry otomatis dengan jeda dari server (+1 detik) → berhasil di percobaan ke-2 untuk keempat kejadian.
+- Solusi yang dipakai: nomor 1. Akibatnya, pada pemakaian beruntun sebagian jawaban tertunda 9–19 detik. Ini perlu dicatat sebagai faktor waktu di RQ2 bila Groq dipakai untuk uji akhir: penguji sebaiknya tidak mengirim pertanyaan lebih cepat dari ±1 per 15 detik, atau waktu tunggu ini dilaporkan apa adanya.
+
+- Gejala: perkiraan "Requested" Groq tidak sama dengan token nyata (3.913 vs ±1.400 untuk chatbot, 5.547 vs 4.628 untuk notulen).
+- Penyebab (dugaan): Groq ikut memperkirakan token keluaran sebelum permintaan diproses. Cara hitungnya tidak didokumentasikan.
+- Solusi yang dipakai: cadangan 4.000 token per permintaan dan 3,0 karakter/token (lebih hati-hati dari angka ukur 3,4). Bagian 12.000 karakter terbukti lolos. Bila tetap ditolak 413, notulen dipecah ulang otomatis.
+
+- Gejala: pada pemecahan sangat kecil (600 karakter), satu tugas tercatat 3 kali dengan kalimat berbeda.
+- Penyebab (pasti): ucapan yang sama (Inggris lalu ditegaskan dalam bahasa Indonesia) jatuh di bagian berbeda. Penghapus duplikat hanya menangkap kalimat yang hampir sama.
+- Solusi yang dipakai: belum diubah. Dengan batas sungguhan (12.000 karakter ≈ 13–15 menit rapat) kejadiannya jauh lebih jarang. Akan diperiksa dengan rekaman latihan di Fase 6. Sementara itu notulis tetap bisa menghapus poin ganda di halaman koreksi.
+
+- Gejala: perbandingan dengan Gemini tidak bisa dijalankan ulang hari ini.
+- Penyebab (pasti): `GEMINI_API_KEY`/`GEMINI_MODEL` sudah tidak ada di `.env`.
+- Solusi yang dipakai: pembanding Gemini memakai hasil Fase 3 (draf notulen asli di database) dan Fase 5 (tabel waktu dan jawaban). Kalimat lengkap dua pertanyaan Fase 5 tidak tersimpan (di laporan hanya versi singkat), jadi kalimatnya mungkin sedikit berbeda. Token Gemini waktu itu belum dicatat; mulai sekarang dicatat otomatis di `meta.penggunaan_llm`.
